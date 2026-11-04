@@ -728,6 +728,15 @@ static void handle_arg_latx_lsx_auto_clear(const char *arg)
     option_lsx_auto_clear = arg[0] == '1';
 }
 
+static void handle_arg_latx_fld_clear(const char *arg)
+{
+    if (strcmp(arg, "0") && strcmp(arg, "1")) {
+        fprintf(stderr, "LATX_FLD_CLEAR must be 0 or 1\n");
+        exit(EXIT_FAILURE);
+    }
+    option_fld_clear = arg[0] == '1';
+}
+
 static void handle_arg_latx_float80(const char *arg)
 {
     option_float80 = strtol(arg, NULL, 0);
@@ -740,6 +749,11 @@ static void handle_arg_latx_hard_float80(const char *arg)
         exit(EXIT_FAILURE);
     }
     option_hard_float80 = arg[0] == '1';
+}
+
+static void handle_arg_latx_128cal(const char *arg)
+{
+    option_128cal = strtol(arg, NULL, 0);
 }
 
 static void handle_arg_latx_prlimit(const char *arg)
@@ -1075,12 +1089,16 @@ static const struct qemu_argument arg_table[] = {
     "",           "enable softfpu fast"},
     {"latx-stack",    "LATX_STACK",     true, handle_arg_latx_stack,
     "",           "enable hardware x87 stack"},
+    {"latx-fld-clear", "LATX_FLD_CLEAR", true, handle_arg_latx_fld_clear,
+    "0|1",        "use 6600 scalar loads that zero upper vector bits (default: 0)"},
     {"latx-lsx-auto-clear", "LATX_LSX_AUTO_CLEAR", true, handle_arg_latx_lsx_auto_clear,
     "0|1",        "assume LSX writes clear YMM upper halves (default: 0)"},
     {"latx-float80",    "LATX_FLOAT80",     true, handle_arg_latx_float80,
     "MASK",       "select hardware float80 operations, x86addi.w (0x10000) or x86addi.d (0x20000)"},
     {"latx-hard-float80", "LATX_HARD_FLOAT80", true, handle_arg_latx_hard_float80,
     "0|1",        "use 6600 80-bit x87 hardware and hardware stack (default: 0)"},
+    {"latx-128cal",    "LATX_128CAL",     true, handle_arg_latx_128cal,
+    "MASK",       "select 6600 scalar add/sub/mul operations for SSE and AVX"},
     {"latx-prlimit",    "LATX_PRLIMIT",     true,  handle_arg_latx_prlimit,
     "",           "enable prlimit"},
     {"latx-rounding",    "LATX_ROUNDING_OPT",     true,  handle_arg_latx_rounding,

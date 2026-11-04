@@ -97,6 +97,7 @@ int option_softfpu;
 uint64_t option_softfpu_fast;
 int option_float80;
 bool option_hard_float80;
+int option_128cal;
 int option_stack;
 int option_prlimit;
 int option_fputag;
@@ -121,6 +122,7 @@ int option_set_rounding_opt;
 int option_cvt_opt;
 int option_fast_atomic;
 int option_lsx_auto_clear;
+int option_fld_clear;
 char *option_wine_pe_fixed_base;
 char *option_wine_pe_fixed_address;
 int option_aot_pe_profile;
@@ -301,6 +303,7 @@ void options_init(void)
     option_set_rounding_opt = 1;
     option_cvt_opt = 1;
     option_lsx_auto_clear = 0;
+    option_fld_clear = 0;
     if (have_am())
         option_fast_atomic = 1;
     else
