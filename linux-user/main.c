@@ -711,7 +711,17 @@ static void handle_arg_latx_softfpu(const char *arg)
 
 static void handle_arg_latx_softfpu_fast(const char *arg)
 {
-    option_softfpu_fast = strtol(arg, NULL, 0);
+    option_softfpu_fast = strtoull(arg, NULL, 0);
+}
+
+static void handle_arg_latx_stack(const char *arg)
+{
+    option_stack = strtol(arg, NULL, 0);
+}
+
+static void handle_arg_latx_float80(const char *arg)
+{
+    option_float80 = strtol(arg, NULL, 0);
 }
 
 static void handle_arg_latx_prlimit(const char *arg)
@@ -1045,6 +1055,10 @@ static const struct qemu_argument arg_table[] = {
     "",           "enable softfpu"},
     {"latx-softfpu-fast",    "LATX_SOFTFPU_FAST",     true,  handle_arg_latx_softfpu_fast,
     "",           "enable softfpu fast"},
+    {"latx-stack",    "LATX_STACK",     true, handle_arg_latx_stack,
+    "",           "enable hardware x87 stack"},
+    {"latx-float80",    "LATX_FLOAT80",     true, handle_arg_latx_float80,
+    "MASK",       "select hardware float80 operations, x86addi.w (0x10000) or x86addi.d (0x20000)"},
     {"latx-prlimit",    "LATX_PRLIMIT",     true,  handle_arg_latx_prlimit,
     "",           "enable prlimit"},
     {"latx-rounding",    "LATX_ROUNDING_OPT",     true,  handle_arg_latx_rounding,
@@ -1612,6 +1626,14 @@ int main(int argc, char **argv, char **envp)
 
     /* set environment variables */
     options_set(target_argv);
+
+#ifdef CONFIG_LATX
+    if (option_stack &&
+        (option_softfpu != 2 || !latx_float80_x87_options())) {
+        fprintf(stderr, "LATX_STACK requires LATX_SOFTFPU=2 and x87 bits in LATX_FLOAT80\n");
+        exit(EXIT_FAILURE);
+    }
+#endif
 
 #if defined(CONFIG_LATX) && defined(TARGET_I386) && TARGET_ABI_BITS == 32
     if (option_mem_test) {

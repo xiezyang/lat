@@ -302,6 +302,25 @@ GDB verifies actual wrapper/callback entry and injects one attach or refresh
 failure without product fault-injection hooks. Normal zero returns, Guest errors,
 nested callbacks, and TLS-disabled existing contexts are checked separately.
 
+## Experimental x86addi flag instructions
+
+`test-x86addi-x86_64` and `test-x86addi-i386` require the 6600 signed-byte
+ADD flag instructions. Set `LATX_TEST_X86ADDI=1` on a supporting runtime.
+`LATX_TEST_LA_RUNNER` can supply an outer LoongArch QEMU command, including
+its CPU model and sysroot arguments. The tests explicitly disable softfpu
+and softfpu_fast, and check both ADD results and all six arithmetic flags.
+Without the opt-in setting they skip to avoid executing unsupported opcodes.
+
+Bits `0x10000` and `0x20000` of `LATX_FLOAT80` enable `x86addi.w` and
+`x86addi.d`, respectively. Set `LATX_FLOAT80=0x30000` or
+`-latx-float80 0x30000` to enable both. Neither bit enables x87 operations
+and both are clear by default. For each width the matching bit controls ADD
+flag instruction selection and omission of the immediate-register load.
+The bits do not change the AOT enablement setting. Existing AOT machine code is not
+rewritten by translation switches; use caches generated with the intended
+instruction support. The x86addi integration tests cover the default, neither
+bit, either bit alone, both bits, and command-line overrides.
+
 `test-shared-mmap-optin-i386` checks that the previously disabled misaligned
 `MAP_SHARED` shadow path is enabled only by `LATX_I386_SHARED_MMAP_SHADOW=1`
 (or `-latx-i386-shared-mmap-shadow 1`). Its default remains zero. The option is

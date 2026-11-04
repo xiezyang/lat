@@ -109,8 +109,24 @@ extern uint32_t latx_unlink_cpu;
 #define LATX_SOFTFPU_FAST_FIST (1U << 21)
 #define LATX_SOFTFPU_FAST_FISTP (1U << 22)
 #define LATX_SOFTFPU_FAST_FST (1U << 23)
+#define LATX_FLOAT80_X86ADDI_W 0x10000
+#define LATX_FLOAT80_X86ADDI_D 0x20000
+extern int option_float80;
+
+static inline int latx_float80_x87_options(void)
+{
+    return option_float80 & ~(LATX_FLOAT80_X86ADDI_W | LATX_FLOAT80_X86ADDI_D);
+}
+
+static inline bool latx_x86addi_enabled(int size)
+{
+    return (size == 32 && (option_float80 & LATX_FLOAT80_X86ADDI_W)) ||
+           (size == 64 && (option_float80 & LATX_FLOAT80_X86ADDI_D));
+}
+
 extern int option_softfpu;
-extern int option_softfpu_fast;
+extern uint64_t option_softfpu_fast;
+extern int option_stack;
 
 /* Native x87 FAST operations share FCSR with SSE and cannot use the
  * SSE-only exception synchronization path. Keep their existing behavior. */

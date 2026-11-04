@@ -1957,6 +1957,12 @@ IR2_OPCODE la_decode(uint32_t insn) {
                         /* 00000000 010111.. ......00 011..... */
                         /* la.decode:252 */
                         return LISA_ARMMTFLAG;
+                    case 0x4:
+                        /* 00000000 010111.. ......00 100..... */
+                        return LISA_X86ADDI_W;
+                    case 0x5:
+                        /* 00000000 010111.. ......00 101..... */
+                        return LISA_X86ADDI_D;
                     }
                     return LISA_INVALID;
                 }

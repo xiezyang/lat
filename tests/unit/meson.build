@@ -387,3 +387,17 @@ test(
   args: [files('../ci/test_lat_ci_matrix.py'), 'MatrixSelectionTest'],
   suite: 'lat-pr-fast',
 )
+
+test(
+  'test-latx-float80-options',
+  python,
+  args: [files('test-latx-float80-options.py')],
+  suite: 'lat-pr-fast',
+)
+
+test(
+  'test-latx-x86addi',
+  python,
+  args: [files('test-latx-x86addi.py')],
+  suite: 'lat-pr-fast',
+)
