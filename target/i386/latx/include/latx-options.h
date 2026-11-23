@@ -186,6 +186,8 @@ extern int option_fork_unlink;
 extern int option_set_rounding_opt;
 extern int option_cvt_opt;
 extern int option_fast_atomic;
+/* Opt-in permission for the experimental 6600 HASH instruction. */
+extern int option_hash;
 /* The target clears YMM bits 255:128 on ordinary LSX register writes. */
 extern int option_lsx_auto_clear;
 /* FLD.S/D zero bits 127:32/64 and preserve bits 255:128. */
@@ -218,6 +220,7 @@ extern unsigned long long counter_mips_tr;
     ENVFUN(LATX_SMC, handle_arg_latx_smc) \
     ENVFUN(LATX_CLOSE_PARALLEL, handle_arg_latx_parallel) \
     ENVFUN(LATX_SOFTFPU, handle_arg_latx_softfpu) \
+    ENVFUN(LATX_HASH, handle_arg_latx_hash) \
     ENVFUN(LATX_LSX_AUTO_CLEAR, handle_arg_latx_lsx_auto_clear) \
     ENVFUN(LATX_FLD_CLEAR, handle_arg_latx_fld_clear) \
     ENVFUN(LATX_SOFTFPU_FAST, handle_arg_latx_softfpu_fast) \

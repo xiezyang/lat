@@ -121,6 +121,7 @@ int option_fork_unlink;
 int option_set_rounding_opt;
 int option_cvt_opt;
 int option_fast_atomic;
+int option_hash;
 int option_lsx_auto_clear;
 int option_fld_clear;
 char *option_wine_pe_fixed_base;
@@ -302,6 +303,7 @@ void options_init(void)
 
     option_set_rounding_opt = 1;
     option_cvt_opt = 1;
+    option_hash = 0;
     option_lsx_auto_clear = 0;
     option_fld_clear = 0;
     if (have_am())

@@ -719,6 +719,15 @@ static void handle_arg_latx_stack(const char *arg)
     option_stack = strtol(arg, NULL, 0);
 }
 
+static void handle_arg_latx_hash(const char *arg)
+{
+    if (strcmp(arg, "0") && strcmp(arg, "1")) {
+        fprintf(stderr, "LATX_HASH must be 0 or 1\n");
+        exit(EXIT_FAILURE);
+    }
+    option_hash = arg[0] == '1';
+}
+
 static void handle_arg_latx_lsx_auto_clear(const char *arg)
 {
     if (strcmp(arg, "0") && strcmp(arg, "1")) {
@@ -1089,6 +1098,8 @@ static const struct qemu_argument arg_table[] = {
     "",           "enable softfpu fast"},
     {"latx-stack",    "LATX_STACK",     true, handle_arg_latx_stack,
     "",           "enable hardware x87 stack"},
+    {"latx-hash",     "LATX_HASH",      true, handle_arg_latx_hash,
+    "0|1",        "use experimental 6600 indirect-jump HASH (default: 0)"},
     {"latx-fld-clear", "LATX_FLD_CLEAR", true, handle_arg_latx_fld_clear,
     "0|1",        "use 6600 scalar loads that zero upper vector bits (default: 0)"},
     {"latx-lsx-auto-clear", "LATX_LSX_AUTO_CLEAR", true, handle_arg_latx_lsx_auto_clear,
