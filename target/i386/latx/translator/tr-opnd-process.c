@@ -7,6 +7,7 @@
 #include "common.h"
 #include "reg-alloc.h"
 #include "ir2.h"
+#include "ir2-la-assemble.h"
 #include "latx-options.h"
 #include "lsenv.h"
 #include "translate.h"
@@ -1430,6 +1431,11 @@ static int mapped_ymm_index(IR2_OPND opnd)
 /* Instruction emitters do not update the translation-time pending mask. */
 static void emit_high128_clear(IR2_OPND opnd)
 {
+    if (option_lsx_auto_clear) {
+        la_vori_b(opnd, opnd, 0);
+        return;
+    }
+
     IR2_OPND zero = ra_alloc_ftemp();
 
     la_vxor_v(zero, zero, zero);
@@ -1504,8 +1510,11 @@ void emit_ymmh_zeros(void)
         return;
     }
 
-    IR2_OPND zero = ra_alloc_ftemp();
-    la_vxor_v(zero, zero, zero);
+    IR2_OPND zero = ir2_opnd_new_none();
+    if (!option_lsx_auto_clear) {
+        zero = ra_alloc_ftemp();
+        la_vxor_v(zero, zero, zero);
+    }
     for (int index = 0; index < CPU_NB_REGS; ++index) {
         IR2_OPND opnd;
 
@@ -1513,9 +1522,15 @@ void emit_ymmh_zeros(void)
             continue;
         }
         ir2_opnd_build(&opnd, IR2_OPND_FPR, reg_xmm_map[index]);
-        la_xvpermi_q(opnd, zero, XVPERMI_Q_4_0(0, 2));
+        if (option_lsx_auto_clear) {
+            la_vori_b(opnd, opnd, 0);
+        } else {
+            la_xvpermi_q(opnd, zero, XVPERMI_Q_4_0(0, 2));
+        }
     }
-    ra_free_temp(zero);
+    if (!option_lsx_auto_clear) {
+        ra_free_temp(zero);
+    }
 }
 
 void set_high128_xreg_to_zero(IR2_OPND opnd)

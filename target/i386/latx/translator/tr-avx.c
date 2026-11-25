@@ -36,7 +36,11 @@ bool translate_vaddpd(IR1_INST * pir1) {
     } else if (ir1_opnd_is_xmm(opnd0)) {
         src2 = load_freg128_from_ir1(opnd2);
         la_vfadd_d(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     ra_free_temp_auto(src2);
     return true;
@@ -65,7 +69,11 @@ bool translate_vaddps(IR1_INST * pir1) {
     } else if (ir1_opnd_is_xmm(opnd0)) {
         src2 = load_freg128_from_ir1(opnd2);
         la_vfadd_s(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     ra_free_temp_auto(src2);
     return true;
@@ -87,11 +95,15 @@ bool translate_vaddsd(IR1_INST * pir1) {
 
     la_fadd_d(result, src1, src2);
     if (ir2_opnd_cmp(&dest, &src1)) {
-        la_xvinsve0_d(dest, result, 0);
+        la_vextrins_d(dest, result, 0);
     } else {
         la_vshuf4i_d(dest, src1, 0xc);
     }
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -111,10 +123,14 @@ bool translate_vaddss(IR1_INST * pir1) {
     la_fadd_s(temp, src1, src2);
     if (ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) !=
         ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))) {
-        la_xvori_b(dest, src1, 0);
+        la_vori_b(dest, src1, 0);
     }
-    la_xvinsve0_w(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+    la_vextrins_w(dest, temp, 0);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -141,7 +157,11 @@ bool translate_vsubpd(IR1_INST * pir1) {
     } else if (ir1_opnd_is_xmm(opnd0)) {
         src2 = load_freg128_from_ir1(opnd2);
         la_vfsub_d(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     ra_free_temp_auto(src2);
     return true;
@@ -170,7 +190,11 @@ bool translate_vsubps(IR1_INST * pir1) {
     } else if (ir1_opnd_is_xmm(opnd0)) {
         src2 = load_freg128_from_ir1(opnd2);
         la_vfsub_s(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     ra_free_temp_auto(src2);
     return true;
@@ -194,11 +218,15 @@ bool translate_vsubsd(IR1_INST * pir1) {
 
     la_fsub_d(result, src1, src2);
     if (ir2_opnd_cmp(&dest, &src1)) {
-        la_xvinsve0_d(dest, result, 0);
+        la_vextrins_d(dest, result, 0);
     } else {
         la_vshuf4i_d(dest, src1, 0xc);
     }
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -218,10 +246,14 @@ bool translate_vsubss(IR1_INST * pir1) {
     la_fsub_s(temp, src1, src2);
     if (ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) !=
         ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))) {
-        la_xvori_b(dest, src1, 0);
+        la_vori_b(dest, src1, 0);
     }
-    la_xvinsve0_w(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+    la_vextrins_w(dest, temp, 0);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -248,7 +280,11 @@ bool translate_vmulpd(IR1_INST * pir1) {
     } else if (ir1_opnd_is_xmm(opnd0)) {
         src2 = load_freg128_from_ir1(opnd2);
         la_vfmul_d(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     ra_free_temp_auto(src2);
     return true;
@@ -277,7 +313,11 @@ bool translate_vmulps(IR1_INST * pir1) {
     } else if (ir1_opnd_is_xmm(opnd0)) {
         src2 = load_freg128_from_ir1(opnd2);
         la_vfmul_s(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     ra_free_temp_auto(src2);
     return true;
@@ -298,11 +338,15 @@ bool translate_vmulsd(IR1_INST * pir1) {
 
     la_fmul_d(result, src1, src2);
     if (ir2_opnd_cmp(&dest, &src1)) {
-        la_xvinsve0_d(dest, result, 0);
+        la_vextrins_d(dest, result, 0);
     } else {
         la_vshuf4i_d(dest, src1, 0xc);
     }
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -322,10 +366,14 @@ bool translate_vmulss(IR1_INST * pir1) {
     la_fmul_s(temp, src1, src2);
     if (ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) !=
         ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))) {
-        la_xvori_b(dest, src1, 0);
+        la_vori_b(dest, src1, 0);
     }
-    la_xvinsve0_w(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+    la_vextrins_w(dest, temp, 0);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -352,7 +400,11 @@ bool translate_vdivpd(IR1_INST * pir1) {
     } else if (ir1_opnd_is_xmm(opnd0)) {
         src2 = load_freg128_from_ir1(opnd2);
         la_vfdiv_d(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     ra_free_temp_auto(src2);
     return true;
@@ -381,7 +433,11 @@ bool translate_vdivps(IR1_INST * pir1) {
     } else if (ir1_opnd_is_xmm(opnd0)) {
         src2 = load_freg128_from_ir1(opnd2);
         la_vfdiv_s(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     ra_free_temp_auto(src2);
     return true;
@@ -402,11 +458,15 @@ bool translate_vdivsd(IR1_INST * pir1) {
 
     la_fdiv_d(result, src1, src2);
     if (ir2_opnd_cmp(&dest, &src1)) {
-        la_xvinsve0_d(dest, result, 0);
+        la_vextrins_d(dest, result, 0);
     } else {
         la_vshuf4i_d(dest, src1, 0xc);
     }
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -426,10 +486,14 @@ bool translate_vdivss(IR1_INST * pir1) {
     IR2_OPND temp = ra_alloc_ftemp();
     la_fdiv_s(temp, src1, src2);
     if (ir1_opnd_base_reg_num(opnd0) != ir1_opnd_base_reg_num(opnd1)) {
-        la_xvori_b(dest, src1, 0);
+        la_vori_b(dest, src1, 0);
     }
-    la_xvinsve0_w(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+    la_vextrins_w(dest, temp, 0);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -452,7 +516,11 @@ bool translate_vsqrtpd(IR1_INST * pir1) {
         IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
 
         la_vfsqrt_d(dest, src);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -476,7 +544,11 @@ bool translate_vsqrtps(IR1_INST * pir1) {
         IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
 
         la_vfsqrt_s(dest, src);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -497,10 +569,14 @@ bool translate_vsqrtsd(IR1_INST * pir1) {
     IR2_OPND temp = ra_alloc_ftemp();
     la_fsqrt_d(temp, src2);
     if (ir1_opnd_base_reg_num(opnd0) != ir1_opnd_base_reg_num(opnd1)) {
-        la_xvori_b(dest, src1, 0);
+        la_vori_b(dest, src1, 0);
     }
-    la_xvinsve0_d(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+    la_vextrins_d(dest, temp, 0);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -523,7 +599,11 @@ bool translate_vsqrtss(IR1_INST * pir1) {
         la_vori_b(dest, src1, 0);
     }
     la_vextrins_w(dest, temp, VEXTRINS_IMM_4_0(0, 0));
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -559,7 +639,11 @@ bool translate_vaddsubpd(IR1_INST * pir1) {
     }
     la_xvpackev_d(dest, add_src1, sub_src1);
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -596,7 +680,11 @@ bool translate_vaddsubps(IR1_INST * pir1) {
     }
     la_xvpackev_w(dest, add_src1, sub_src1);
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
 
     return true;
@@ -634,7 +722,11 @@ bool translate_vhaddpd(IR1_INST * pir1) {
         la_vpickev_d(temp1, src2, src1);
         la_vpickod_d(temp2, src2, src1);
         la_vfadd_d(dest, temp1, temp2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -671,7 +763,11 @@ bool translate_vhaddps(IR1_INST * pir1) {
         la_vpickev_w(temp1, src2, src1);
         la_vpickod_w(temp2, src2, src1);
         la_vfadd_s(dest, temp1, temp2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -708,7 +804,11 @@ bool translate_vhsubpd(IR1_INST * pir1) {
         la_vpickev_d(temp1, src2, src1);
         la_vpickod_d(temp2, src2, src1);
         la_vfsub_d(dest, temp1, temp2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -745,7 +845,11 @@ bool translate_vhsubps(IR1_INST * pir1) {
         la_vpickev_w(temp1, src2, src1);
         la_vpickod_w(temp2, src2, src1);
         la_vfsub_s(dest, temp1, temp2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -772,7 +876,11 @@ bool translate_vandnpd(IR1_INST * pir1) {
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
 
         la_vandn_v(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -808,7 +916,11 @@ bool translate_vandpd(IR1_INST * pir1) {
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
 
         la_vand_v(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -844,7 +956,11 @@ bool translate_vorps(IR1_INST * pir1) {
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
 
         la_vor_v(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -880,7 +996,11 @@ bool translate_vxorps(IR1_INST * pir1) {
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
 
         la_vxor_v(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -913,11 +1033,11 @@ bool translate_vminsx(IR1_INST * pir1) {
     switch (op) {
         case dt_X86_INS_VMINSS:
             tr_inst = la_fcmp_cond_s;
-            tr_insert = la_xvinsve0_w;
+            tr_insert = la_vextrins_w;
             break;
         case dt_X86_INS_VMINSD:
             tr_inst = la_fcmp_cond_d;
-            tr_insert = la_xvinsve0_d;
+            tr_insert = la_vextrins_d;
             break;
         default:
             tr_inst = NULL;
@@ -928,10 +1048,14 @@ bool translate_vminsx(IR1_INST * pir1) {
     tr_inst(fcc0_ir2_opnd, src1, src2, 0x3);
     la_fsel(temp, src2, src1, fcc0_ir2_opnd);
     if (ir1_opnd_base_reg_num(opnd0) != ir1_opnd_base_reg_num(opnd1)) {
-        la_xvori_b(dest, src1, 0);
+        la_vori_b(dest, src1, 0);
     }
     tr_insert(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -976,8 +1100,13 @@ bool translate_vminpx(IR1_INST * pir1) {
     } else {
         la_vbitsel_v(dest, src2, src1, mask);
     }
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -1000,11 +1129,11 @@ bool translate_vmaxsx(IR1_INST * pir1) {
     switch (op) {
         case dt_X86_INS_VMAXSS:
             tr_inst = la_fcmp_cond_s;
-            tr_insert = la_xvinsve0_w;
+            tr_insert = la_vextrins_w;
             break;
         case dt_X86_INS_VMAXSD:
             tr_inst = la_fcmp_cond_d;
-            tr_insert = la_xvinsve0_d;
+            tr_insert = la_vextrins_d;
             break;
         default:
             tr_inst = NULL;
@@ -1015,10 +1144,14 @@ bool translate_vmaxsx(IR1_INST * pir1) {
     tr_inst(fcc0_ir2_opnd, src2, src1, 0x3);
     la_fsel(temp, src2, src1, fcc0_ir2_opnd);
     if (ir1_opnd_base_reg_num(opnd0) != ir1_opnd_base_reg_num(opnd1)) {
-        la_xvori_b(dest, src1, 0);
+        la_vori_b(dest, src1, 0);
     }
     tr_insert(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -1063,8 +1196,13 @@ bool translate_vmaxpx(IR1_INST * pir1) {
     } else {
         la_vbitsel_v(dest, src2, src1, mask);
     }
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -1100,7 +1238,11 @@ bool translate_vblendvpd(IR1_INST * pir1) {
         IR2_OPND temp = ra_alloc_ftemp();
         la_vslti_d(temp, src3, 0);
         la_vbitsel_v(dest, src1, src2, temp);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -1124,17 +1266,41 @@ bool translate_vblendpd(IR1_INST * pir1) {
                       0xf : 0x3;
 
     if ((imm & lane_mask) == 0) {
-        if (!ir2_opnd_cmp(&dest, &src1))
-            la_xvori_b(dest, src1, 0);
-        if (ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0)))
-            set_high128_xreg_to_zero(dest);
+        bool wrote = !ir2_opnd_cmp(&dest, &src1);
+        if (wrote) {
+            if (option_lsx_auto_clear &&
+                ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0))) {
+                la_vori_b(dest, src1, 0);
+            } else {
+                la_xvori_b(dest, src1, 0);
+            }
+        }
+        if (ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0))) {
+            if (option_lsx_auto_clear && wrote) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
+        }
         return true;
     }
     if ((imm & lane_mask) == lane_mask) {
-        if (!ir2_opnd_cmp(&dest, &src2))
-            la_xvori_b(dest, src2, 0);
-        if (ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0)))
-            set_high128_xreg_to_zero(dest);
+        bool wrote = !ir2_opnd_cmp(&dest, &src2);
+        if (wrote) {
+            if (option_lsx_auto_clear &&
+                ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0))) {
+                la_vori_b(dest, src2, 0);
+            } else {
+                la_xvori_b(dest, src2, 0);
+            }
+        }
+        if (ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0))) {
+            if (option_lsx_auto_clear && wrote) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
+        }
         return true;
     }
 
@@ -1148,7 +1314,11 @@ bool translate_vblendpd(IR1_INST * pir1) {
                 la_vextrins_d(dest, src1, VEXTRINS_IMM_4_0(0, 0));
             if (!(imm & 0x2))
                 la_vextrins_d(dest, src1, VEXTRINS_IMM_4_0(1, 1));
-            set_high128_xreg_to_zero(dest);
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
             return true;
         }
         IR2_OPND result = ir2_opnd_cmp(&dest, &src2) ?
@@ -1161,8 +1331,12 @@ bool translate_vblendpd(IR1_INST * pir1) {
         if (imm & 0x2)
             la_vextrins_d(result, src2, VEXTRINS_IMM_4_0(1, 1));
         if (!ir2_opnd_cmp(&result, &dest))
-            la_xvori_b(dest, result, 0);
-        set_high128_xreg_to_zero(dest);
+            la_vori_b(dest, result, 0);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         return true;
     }
 
@@ -1217,13 +1391,27 @@ bool translate_vblendps(IR1_INST * pir1) {
     int insert_count = __builtin_popcount(insert_mask &
                                           all_lanes_mask);
 
+    bool upper_zero = false;
+
     /* Both sources are loaded before these copies, including a memory src2. */
     if (lane_mask == 0) {
-        if (!dest_is_src1)
-            la_xvori_b(dest, src1, 0);
+        if (!dest_is_src1) {
+            if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+                la_vori_b(dest, src1, 0);
+                upper_zero = true;
+            } else {
+                la_xvori_b(dest, src1, 0);
+            }
+        }
     } else if (lane_mask == all_lanes_mask) {
-        if (!dest_is_src2)
-            la_xvori_b(dest, src2, 0);
+        if (!dest_is_src2) {
+            if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+                la_vori_b(dest, src2, 0);
+                upper_zero = true;
+            } else {
+                la_xvori_b(dest, src2, 0);
+            }
+        }
     } else if (ir1_opnd_is_xmm(opnd0) &&
         insert_count + (!dest_is_src2 && !dest_is_src1) <= 3) {
         IR2_OPND insert_src = dest_is_src2 ? src1 : src2;
@@ -1231,6 +1419,7 @@ bool translate_vblendps(IR1_INST * pir1) {
         if (!dest_is_src2 && !dest_is_src1) {
             la_xvori_b(dest, src1, 0);
         }
+        upper_zero = option_lsx_auto_clear;
         for (int i = 0; i < lane_count; i++) {
             if (insert_mask & (1u << i)) {
                 la_vextrins_w(dest, insert_src,
@@ -1251,11 +1440,21 @@ bool translate_vblendps(IR1_INST * pir1) {
         li_d(rmask, mask);
         la_movgr2fr_d(temp, rmask);
         la_vext2xv_w_b(temp, temp);
-        la_xvbitsel_v(dest, src1, src2, temp);
+        if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+            la_vbitsel_v(dest, src1, src2, temp);
+            upper_zero = true;
+        } else {
+            la_xvbitsel_v(dest, src1, src2, temp);
+        }
     }
 
-    if (ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0)))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0))) {
+        if (upper_zero) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -1280,9 +1479,18 @@ bool translate_vblendvps(IR1_INST * pir1) {
     IR2_OPND src3 = load_freg256_from_ir1(opnd3);
     IR2_OPND temp = ra_alloc_ftemp();
     la_xvslti_w(temp, src3, 0);
-    la_xvbitsel_v(dest, src1, src2, temp);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vbitsel_v(dest, src1, src2, temp);
+    } else {
+        la_xvbitsel_v(dest, src1, src2, temp);
+    }
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -1341,7 +1549,11 @@ bool translate_vbroadcastss(IR1_INST * pir1) {
         IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
         IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
         la_vreplvei_w(dest, src, 0);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -1383,12 +1595,18 @@ bool translate_vextractf128(IR1_INST * pir1) {
     uint8 imm = ir1_opnd_uimm(ir1_get_opnd(pir1, 2)) & 0x1;
     if (ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0))) {
         IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
-        if (!imm) {
+        if (!imm && option_lsx_auto_clear) {
+            la_vori_b(dest, src, 0);
+        } else if (!imm) {
             la_xvpermi_q(dest, src, VEXTRINS_IMM_4_0(3, 0));
         } else {
             la_xvpermi_q(dest, src, VEXTRINS_IMM_4_0(3, 1));
         }
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear && !imm) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         if (!imm) {
             store_freg128_to_ir1_mem(src, ir1_get_opnd(pir1, 0));
@@ -1466,7 +1684,11 @@ bool translate_vinsertps(IR1_INST * pir1) {
         /* {src1.w[1], src1.w[1], 0, 0} */
         la_vreplvei_w(dest, src1, 1);
         la_vinsgr2vr_d(dest, zero_ir2_opnd, 1);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         return true;
     }
     if (ir1_opnd_is_xmm(opnd2) && count_s == 0 && count_d == 1 &&
@@ -1474,7 +1696,11 @@ bool translate_vinsertps(IR1_INST * pir1) {
         /* {src1.w[0], src2.w[0], 0, 0} */
         la_vilvl_w(dest, src2, src1);
         la_vinsgr2vr_d(dest, zero_ir2_opnd, 1);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         return true;
     }
     if (dest_is_src2 && !dest_is_src1 && count_s == 2 && count_d == 1 &&
@@ -1483,7 +1709,11 @@ bool translate_vinsertps(IR1_INST * pir1) {
         la_vreplvei_w(dest, src2, 2);
         la_vilvl_w(dest, dest, src1);
         la_vinsgr2vr_d(dest, zero_ir2_opnd, 1);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         return true;
     }
     if (!dest_is_src1) {
@@ -1509,7 +1739,11 @@ bool translate_vinsertps(IR1_INST * pir1) {
     if (!write_dest) {
         la_vori_b(dest, temp, 0);
     }
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -1642,7 +1876,11 @@ bool translate_vshufpd(IR1_INST * pir1) {
             static const uint8_t permi[4] = {0x44, 0x4e, 0xe4, 0xee};
 
             la_vshuf4i_w(dest, src1, permi[imm8]);
-            set_high128_xreg_to_zero(dest);
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
             return true;
         }
         if (imm8 == 0) {
@@ -1663,7 +1901,14 @@ bool translate_vshufpd(IR1_INST * pir1) {
         la_vshuf4i_d(result, src2, imm8);
         if (!ir2_opnd_cmp(&result, &dest))
             la_xvori_b(dest, result, 0);
-        set_high128_xreg_to_zero(dest);
+        /* The full-width copy preserves the upper zero from VSHUF4I.D. */
+        {
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
+        }
     }
     return true;
 }
@@ -1702,7 +1947,11 @@ bool translate_vshufps(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         if (same_sources) {
             la_vshuf4i_w(dest, src1, imm8);
-            set_high128_xreg_to_zero(dest);
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
             return true;
         }
         IR2_OPND src2 = load_freg128_from_ir1(opnd2);
@@ -1711,7 +1960,11 @@ bool translate_vshufps(IR1_INST * pir1) {
         la_vshuf4i_w(temp1, src1, imm8);
         la_vshuf4i_w(temp2, src2, imm8 >> 4);
         la_vpickev_d(dest, temp2, temp1);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -1737,8 +1990,12 @@ bool translate_vunpckhpd(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
 
-        la_xvilvh_d(dest, src2, src1);
-        set_high128_xreg_to_zero(dest);
+        la_vilvh_d(dest, src2, src1);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -1765,7 +2022,11 @@ bool translate_vunpckhps(IR1_INST * pir1) {
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
 
         la_vilvh_w(dest, src2, src1);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -1791,8 +2052,12 @@ bool translate_vunpcklpd(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
 
-        la_xvilvl_d(dest, src2, src1);
-        set_high128_xreg_to_zero(dest);
+        la_vilvl_d(dest, src2, src1);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -1819,7 +2084,11 @@ bool translate_vunpcklps(IR1_INST * pir1) {
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
 
         la_vilvl_w(dest, src2, src1);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -1862,8 +2131,13 @@ bool translate_vpabsx(IR1_INST * pir1) {
         tr_inst_256(dest, src, vzero);
     else
         tr_inst_128(dest, src, vzero);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
 
     return true;
 }
@@ -1911,11 +2185,21 @@ bool translate_vpackusxx(IR1_INST * pir1) {
         la_xvori_b(temp2, src2, 0);
     }
     cvt_inst(temp2, src1, 0);
+    bool upper_zero = false;
     if (!dest_is_src2) {
-        la_xvori_b(dest, temp2, 0);
+        if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+            la_vori_b(dest, temp2, 0);
+            upper_zero = true;
+        } else {
+            la_xvori_b(dest, temp2, 0);
+        }
     }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (upper_zero) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -1945,28 +2229,36 @@ bool translate_vpaddx(IR1_INST * pir1) {
     IR2_OPND src2 = load_freg256_from_ir1(opnd2);
     switch (op) {
         case dt_X86_INS_VPADDB:
-            tr_inst = la_xvadd_b;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vadd_b : la_xvadd_b;
             break;
         case dt_X86_INS_VPADDW:
-            tr_inst = la_xvadd_h;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vadd_h : la_xvadd_h;
             break;
         case dt_X86_INS_VPADDD:
-            tr_inst = la_xvadd_w;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vadd_w : la_xvadd_w;
             break;
         case dt_X86_INS_VPADDQ:
-            tr_inst = la_xvadd_d;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vadd_d : la_xvadd_d;
             break;
         case dt_X86_INS_VPADDSB:
-            tr_inst = la_xvsadd_b;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsadd_b : la_xvsadd_b;
             break;
         case dt_X86_INS_VPADDSW:
-            tr_inst = la_xvsadd_h;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsadd_h : la_xvsadd_h;
             break;
         case dt_X86_INS_VPADDUSB:
-            tr_inst = la_xvsadd_bu;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsadd_bu : la_xvsadd_bu;
             break;
         case dt_X86_INS_VPADDUSW:
-            tr_inst = la_xvsadd_hu;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsadd_hu : la_xvsadd_hu;
             break;
 
         default:
@@ -1976,7 +2268,11 @@ bool translate_vpaddx(IR1_INST * pir1) {
     }
     tr_inst(dest, src1, src2);
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -2000,7 +2296,11 @@ bool translate_vpand(IR1_INST * pir1) {
         return true;
     }
     la_vand_v(dest, src1, src2);
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -2023,7 +2323,11 @@ bool translate_vpandn(IR1_INST * pir1) {
         return true;
     }
     la_vandn_v(dest, src1, src2);
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -2049,13 +2353,21 @@ bool translate_vpblendd(IR1_INST * pir1) {
         bool dest_is_src2 = ir1_opnd_is_same_reg(opnd0, opnd2);
         if((imm & 0xf) == 0xf) {
             if (!dest_is_src2)
-                la_xvori_b(dest, src2, 0);
-            set_high128_xreg_to_zero(dest);
+                la_vori_b(dest, src2, 0);
+            if (!dest_is_src2 && option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
             return true;
         } else if((imm & 0xf) == 0x0){
             if (!dest_is_src1)
-                la_xvori_b(dest, src1, 0);
-            set_high128_xreg_to_zero(dest);
+                la_vori_b(dest, src1, 0);
+            if (!dest_is_src1 && option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
             return true;
         }
         bool base_is_src2 = dest_is_src2 ||
@@ -2070,7 +2382,11 @@ bool translate_vpblendd(IR1_INST * pir1) {
             if (insert_mask & (1u << i))
                 la_vextrins_w(dest, insert_src, VEXTRINS_IMM_4_0(i, i));
         }
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         return true;
     }
         if((imm & 0xff) == 0xff) {
@@ -2115,9 +2431,17 @@ bool translate_vpblendvb(IR1_INST * pir1) {
     src2 = load_freg256_from_ir1(opnd2);
     src3 = load_freg256_from_ir1(opnd3);
     la_xvslti_b(temp, src3, 0);
-    la_xvbitsel_v(dest, src1, src2, temp);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vbitsel_v(dest, src1, src2, temp);
+    } else {
+        la_xvbitsel_v(dest, src1, src2, temp);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -2138,15 +2462,34 @@ bool translate_vpblendw(IR1_INST * pir1) {
     IR2_OPND src1 = load_freg256_from_ir1(opnd1);
     IR2_OPND src2 = load_freg256_from_ir1(opnd2);
     uint8_t imm = ir1_opnd_uimm(opnd3);
+    bool lsx_write = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0);
+    IR2_INST *(*copy)(IR2_OPND, IR2_OPND, IR2_OPND) =
+        lsx_write ? la_vand_v : la_xvand_v;
+    IR2_INST *(*insert_d)(IR2_OPND, IR2_OPND, int) =
+        lsx_write ? la_vextrins_d : la_xvextrins_d;
+    IR2_INST *(*insert_w)(IR2_OPND, IR2_OPND, int) =
+        lsx_write ? la_vextrins_w : la_xvextrins_w;
+    IR2_INST *(*insert_h)(IR2_OPND, IR2_OPND, int) =
+        lsx_write ? la_vextrins_h : la_xvextrins_h;
     if (imm == 0xff) {
-        la_xvand_v(dest, src2, src2);
-        if (ir1_opnd_is_xmm(opnd0))
-            set_high128_xreg_to_zero(dest);
+        copy(dest, src2, src2);
+        if (ir1_opnd_is_xmm(opnd0)) {
+            if (lsx_write) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
+        }
         return true;
     } else if (imm == 0) {
-        la_xvand_v(dest, src1, src1);
-        if (ir1_opnd_is_xmm(opnd0))
-            set_high128_xreg_to_zero(dest);
+        copy(dest, src1, src1);
+        if (ir1_opnd_is_xmm(opnd0)) {
+            if (lsx_write) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
+        }
         return true;
     }
     bool dest_is_src1 = ir1_opnd_is_same_reg(opnd0, opnd1);
@@ -2161,47 +2504,51 @@ bool translate_vpblendw(IR1_INST * pir1) {
     }
 
     if ((imm & 0xf) == 0xf) {
-        la_xvextrins_d(dest, insert_src, VEXTRINS_IMM_4_0(0, 0));
+        insert_d(dest, insert_src, VEXTRINS_IMM_4_0(0, 0));
         imm &= ~0xf;
     }
     if ((imm & 0xf0) == 0xf0) {
-        la_xvextrins_d(dest, insert_src, VEXTRINS_IMM_4_0(1, 1));
+        insert_d(dest, insert_src, VEXTRINS_IMM_4_0(1, 1));
         imm &= ~0xf0;
     }
     if ((imm & 0x3) == 0x3) {
-        la_xvextrins_w(dest, insert_src, VEXTRINS_IMM_4_0(0, 0));
+        insert_w(dest, insert_src, VEXTRINS_IMM_4_0(0, 0));
         imm &= ~0x3;
     }
     if ((imm & 0xc) == 0xc) {
-        la_xvextrins_w(dest, insert_src, VEXTRINS_IMM_4_0(1, 1));
+        insert_w(dest, insert_src, VEXTRINS_IMM_4_0(1, 1));
         imm &= ~0xc;
     }
     if ((imm & 0x30) == 0x30) {
-        la_xvextrins_w(dest, insert_src, VEXTRINS_IMM_4_0(2, 2));
+        insert_w(dest, insert_src, VEXTRINS_IMM_4_0(2, 2));
         imm &= ~0x30;
     }
     if ((imm & 0xc0) == 0xc0) {
-        la_xvextrins_w(dest, insert_src, VEXTRINS_IMM_4_0(3, 3));
+        insert_w(dest, insert_src, VEXTRINS_IMM_4_0(3, 3));
         imm &= ~0xc0;
     }
     if (imm & 0x1)
-        la_xvextrins_h(dest, insert_src, VEXTRINS_IMM_4_0(0, 0));
+        insert_h(dest, insert_src, VEXTRINS_IMM_4_0(0, 0));
     if (imm & 0x2)
-        la_xvextrins_h(dest, insert_src, VEXTRINS_IMM_4_0(1, 1));
+        insert_h(dest, insert_src, VEXTRINS_IMM_4_0(1, 1));
     if (imm & 0x4)
-        la_xvextrins_h(dest, insert_src, VEXTRINS_IMM_4_0(2, 2));
+        insert_h(dest, insert_src, VEXTRINS_IMM_4_0(2, 2));
     if (imm & 0x8)
-        la_xvextrins_h(dest, insert_src, VEXTRINS_IMM_4_0(3, 3));
+        insert_h(dest, insert_src, VEXTRINS_IMM_4_0(3, 3));
     if (imm & 0x10)
-        la_xvextrins_h(dest, insert_src, VEXTRINS_IMM_4_0(4, 4));
+        insert_h(dest, insert_src, VEXTRINS_IMM_4_0(4, 4));
     if (imm & 0x20)
-        la_xvextrins_h(dest, insert_src, VEXTRINS_IMM_4_0(5, 5));
+        insert_h(dest, insert_src, VEXTRINS_IMM_4_0(5, 5));
     if (imm & 0x40)
-        la_xvextrins_h(dest, insert_src, VEXTRINS_IMM_4_0(6, 6));
+        insert_h(dest, insert_src, VEXTRINS_IMM_4_0(6, 6));
     if (imm & 0x80)
-        la_xvextrins_h(dest, insert_src, VEXTRINS_IMM_4_0(7, 7));
+        insert_h(dest, insert_src, VEXTRINS_IMM_4_0(7, 7));
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (lsx_write) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -2349,13 +2696,16 @@ bool translate_vpminux(IR1_INST * pir1) {
     IR2_INST * ( * tr_inst)(IR2_OPND, IR2_OPND, IR2_OPND);
     switch (ir1_opcode(pir1)) {
         case dt_X86_INS_VPMINUB:
-            tr_inst = la_xvmin_bu;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmin_bu : la_xvmin_bu;
             break;
         case dt_X86_INS_VPMINUW:
-            tr_inst = la_xvmin_hu;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmin_hu : la_xvmin_hu;
             break;
         case dt_X86_INS_VPMINUD:
-            tr_inst = la_xvmin_wu;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmin_wu : la_xvmin_wu;
             break;
         default:
             tr_inst = NULL;
@@ -2363,8 +2713,13 @@ bool translate_vpminux(IR1_INST * pir1) {
             break;
     }
     tr_inst(dest, src1, src2);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
 
     return true;
 }
@@ -2472,13 +2827,16 @@ bool translate_vpmullx(IR1_INST * pir1) {
     IR1_OPCODE op = ir1_opcode(pir1);
     switch (op) {
         case dt_X86_INS_VPMULLD:
-            tr_inst = la_xvmul_w;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmul_w : la_xvmul_w;
             break;
         case dt_X86_INS_VPMULLW:
-            tr_inst = la_xvmul_h;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmul_h : la_xvmul_h;
             break;
         case dt_X86_INS_VPMULUDQ:
-            tr_inst = la_xvmulwev_d_wu;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmulwev_d_wu : la_xvmulwev_d_wu;
             break;
         default:
             tr_inst = NULL;
@@ -2487,7 +2845,11 @@ bool translate_vpmullx(IR1_INST * pir1) {
     }
     tr_inst(dest, src1, src2);
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -2505,9 +2867,17 @@ bool translate_vpor(IR1_INST * pir1) {
     IR2_OPND dest = load_freg256_from_ir1(opnd0);
     IR2_OPND src1 = load_freg256_from_ir1(opnd1);
     IR2_OPND src2 = load_freg256_from_ir1(opnd2);
-    la_xvor_v(dest, src1, src2);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vor_v(dest, src1, src2);
+    } else {
+        la_xvor_v(dest, src1, src2);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -2534,9 +2904,17 @@ bool translate_vpshufb(IR1_INST * pir1) {
      * valid index.  Keep the explicit sign-bit mask for x86 zeroing.
      */
     la_xvshuf_b(dest, src1, src1, src2);
-    la_xvandn_v(dest, mask, dest);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vandn_v(dest, mask, dest);
+    } else {
+        la_xvandn_v(dest, mask, dest);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -2558,28 +2936,36 @@ bool translate_vpsubx(IR1_INST * pir1) {
     IR2_OPND src2 = load_freg256_from_ir1(opnd2);
     switch (op) {
         case dt_X86_INS_VPSUBB:
-            tr_inst = la_xvsub_b;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsub_b : la_xvsub_b;
             break;
         case dt_X86_INS_VPSUBW:
-            tr_inst = la_xvsub_h;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsub_h : la_xvsub_h;
             break;
         case dt_X86_INS_VPSUBD:
-            tr_inst = la_xvsub_w;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsub_w : la_xvsub_w;
             break;
         case dt_X86_INS_VPSUBQ:
-            tr_inst = la_xvsub_d;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsub_d : la_xvsub_d;
             break;
         case dt_X86_INS_VPSUBSB:
-            tr_inst = la_xvssub_b;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vssub_b : la_xvssub_b;
             break;
         case dt_X86_INS_VPSUBSW:
-            tr_inst = la_xvssub_h;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vssub_h : la_xvssub_h;
             break;
         case dt_X86_INS_VPSUBUSB:
-            tr_inst = la_xvssub_bu;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vssub_bu : la_xvssub_bu;
             break;
         case dt_X86_INS_VPSUBUSW:
-            tr_inst = la_xvssub_hu;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vssub_hu : la_xvssub_hu;
             break;
         default:
             tr_inst = NULL;
@@ -2588,7 +2974,11 @@ bool translate_vpsubx(IR1_INST * pir1) {
     }
     tr_inst(dest, src1, src2);
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -2656,16 +3046,20 @@ bool translate_vpunpckhxx(IR1_INST * pir1) {
     IR1_OPCODE op = ir1_opcode(pir1);
     switch (op) {
         case dt_X86_INS_VPUNPCKHBW:
-            tr_inst = la_xvilvh_b;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vilvh_b : la_xvilvh_b;
             break;
         case dt_X86_INS_VPUNPCKHWD:
-            tr_inst = la_xvilvh_h;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vilvh_h : la_xvilvh_h;
             break;
         case dt_X86_INS_VPUNPCKHDQ:
-            tr_inst = la_xvilvh_w;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vilvh_w : la_xvilvh_w;
             break;
         case dt_X86_INS_VPUNPCKHQDQ:
-            tr_inst = la_xvilvh_d;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vilvh_d : la_xvilvh_d;
             break;
         default:
             tr_inst = NULL;
@@ -2674,7 +3068,11 @@ bool translate_vpunpckhxx(IR1_INST * pir1) {
     }
     tr_inst(dest, src2, src1);
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -2699,16 +3097,20 @@ bool translate_vpunpcklxx(IR1_INST * pir1) {
     IR1_OPCODE op = ir1_opcode(pir1);
     switch (op) {
         case dt_X86_INS_VPUNPCKLBW:
-            tr_inst = la_xvilvl_b;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vilvl_b : la_xvilvl_b;
             break;
         case dt_X86_INS_VPUNPCKLWD:
-            tr_inst = la_xvilvl_h;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vilvl_h : la_xvilvl_h;
             break;
         case dt_X86_INS_VPUNPCKLDQ:
-            tr_inst = la_xvilvl_w;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vilvl_w : la_xvilvl_w;
             break;
         case dt_X86_INS_VPUNPCKLQDQ:
-            tr_inst = la_xvilvl_d;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vilvl_d : la_xvilvl_d;
             break;
         default:
             tr_inst = NULL;
@@ -2717,7 +3119,11 @@ bool translate_vpunpcklxx(IR1_INST * pir1) {
     }
     tr_inst(dest, src2, src1);
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -2735,9 +3141,17 @@ bool translate_vpxor(IR1_INST * pir1) {
     IR2_OPND dest = load_freg256_from_ir1(opnd0);
     IR2_OPND src1 = load_freg256_from_ir1(opnd1);
     IR2_OPND src2 = load_freg256_from_ir1(opnd2);
-    la_xvxor_v(dest, src1, src2);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vxor_v(dest, src1, src2);
+    } else {
+        la_xvxor_v(dest, src1, src2);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -2772,8 +3186,12 @@ bool translate_vfmaddxxxss(IR1_INST * pir1) {
     }
 
     la_fmadd_s(temp, temp1, temp2, temp3);
-    la_xvinsve0_w(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+    la_vextrins_w(dest, temp, 0);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -2808,7 +3226,11 @@ bool translate_vfmaddxxxsd(IR1_INST * pir1) {
 
     la_fmadd_d(temp, temp1, temp2, temp3);
     la_vextrins_d(dest, temp, VEXTRINS_IMM_4_0(0, 0));
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -2846,8 +3268,13 @@ bool translate_vfmaddxxxpd(IR1_INST * pir1) {
 
     tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vfmadd_d : la_xvfmadd_d;
     tr_inst(dest, temp1, temp2, temp3);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -2885,8 +3312,13 @@ bool translate_vfmaddxxxps(IR1_INST * pir1) {
 
     tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vfmadd_s : la_xvfmadd_s;
     tr_inst(dest, temp1, temp2, temp3);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -2920,8 +3352,12 @@ bool translate_vfmsubxxxss(IR1_INST * pir1) {
     }
 
     la_fmsub_s(temp, temp1, temp2, temp3);
-    la_xvinsve0_w(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+    la_vextrins_w(dest, temp, 0);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -2956,7 +3392,11 @@ bool translate_vfmsubxxxsd(IR1_INST * pir1) {
 
     la_fmsub_d(temp, temp1, temp2, temp3);
     la_vextrins_d(dest, temp, VEXTRINS_IMM_4_0(0, 0));
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -2994,8 +3434,13 @@ bool translate_vfmsubxxxpd(IR1_INST * pir1) {
 
     tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vfmsub_d : la_xvfmsub_d;
     tr_inst(dest, temp1, temp2, temp3);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -3033,8 +3478,13 @@ bool translate_vfmsubxxxps(IR1_INST * pir1) {
 
     tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vfmsub_s : la_xvfmsub_s;
     tr_inst(dest, temp1, temp2, temp3);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -3082,7 +3532,11 @@ bool translate_vfnmaddxxxss(IR1_INST * pir1) {
 
     la_label(label_over);
     la_vextrins_w(dest, temp, VEXTRINS_IMM_4_0(0, 0));
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -3130,7 +3584,11 @@ bool translate_vfnmaddxxxsd(IR1_INST * pir1) {
 
     la_label(label_over);
     la_vextrins_d(dest, temp, VEXTRINS_IMM_4_0(0, 0));
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -3201,9 +3659,16 @@ bool translate_vfnmaddxxxpd(IR1_INST * pir1) {
 
     la_xvbitsel_v(temp, temp, src1_temp, mask);
     la_label(label_over);
-    la_xvori_b(dest, temp, 0);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        la_vori_b(dest, temp, 0);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    } else {
+        la_xvori_b(dest, temp, 0);
+    }
 
     ra_free_temp(src1_temp);
     ra_free_temp(src2_temp);
@@ -3280,9 +3745,16 @@ bool translate_vfnmaddxxxps(IR1_INST * pir1) {
 
     la_xvbitsel_v(temp, temp, src1_temp, mask);
     la_label(label_over);
-    la_xvori_b(dest, temp, 0);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        la_vori_b(dest, temp, 0);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    } else {
+        la_xvori_b(dest, temp, 0);
+    }
     ra_free_temp(src1_temp);
     ra_free_temp(src2_temp);
     ra_free_temp(src3_temp);
@@ -3335,7 +3807,11 @@ bool translate_vfnmsubxxxss(IR1_INST * pir1) {
 
     la_label(label_over);
     la_vextrins_w(dest, temp, VEXTRINS_IMM_4_0(0, 0));
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -3384,7 +3860,11 @@ bool translate_vfnmsubxxxsd(IR1_INST * pir1) {
 
     la_label(label_over);
     la_vextrins_d(dest, temp, VEXTRINS_IMM_4_0(0, 0));
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -3454,9 +3934,16 @@ bool translate_vfnmsubxxxpd(IR1_INST * pir1) {
 
     la_xvbitsel_v(temp, temp, src1_temp, mask);
     la_label(label_over);
-    la_xvori_b(dest, temp, 0);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        la_vori_b(dest, temp, 0);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    } else {
+        la_xvori_b(dest, temp, 0);
+    }
     ra_free_temp(src1_temp);
     ra_free_temp(src2_temp);
     ra_free_temp(src3_temp);
@@ -3530,9 +4017,16 @@ bool translate_vfnmsubxxxps(IR1_INST * pir1) {
 
     la_xvbitsel_v(temp, temp, src1_temp, mask);
     la_label(label_over);
-    la_xvori_b(dest, temp, 0);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        la_vori_b(dest, temp, 0);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    } else {
+        la_xvori_b(dest, temp, 0);
+    }
     ra_free_temp(src1_temp);
     ra_free_temp(src2_temp);
     ra_free_temp(src3_temp);
@@ -3561,8 +4055,12 @@ bool translate_vpbroadcastq(IR1_INST *pir1)
     }
 
     if (ir1_opnd_is_xmm(opnd0)) {
-        la_xvreplve0_d(dest, src);
-        set_high128_xreg_to_zero(dest);
+        la_vreplvei_d(dest, src, 0);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else if (ir1_opnd_is_ymm(opnd0)) {
         la_xvreplve0_d(dest, src);
     } else {
@@ -3592,7 +4090,11 @@ bool translate_vpaddq(IR1_INST *pir1)
     if (ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0))) {
         IR2_OPND src2 = load_freg128_from_ir1(opnd2);
         la_vadd_d(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else if (ir1_opnd_is_ymm(ir1_get_opnd(pir1, 0))) {
         IR2_OPND src2 = load_freg256_from_ir1(opnd2);
         la_xvadd_d(dest, src1, src2);
@@ -3735,14 +4237,15 @@ bool translate_vpbroadcastd(IR1_INST *pir1)
 
     if (ir1_opnd_is_xmm(opnd0)) {
         la_vreplvei_w(dest, src, 0);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else if (ir1_opnd_is_ymm(opnd0)) {
         la_xvreplve0_w(dest, src);
     } else {
         lsassert(0);
-    }
-
-    if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
     }
 
     return true;
@@ -3800,9 +4303,13 @@ bool translate_vrsqrtss(IR1_INST * pir1) {
     /* this x86 instruction has no exception ,so we need mask all exception */
     la_frsqrt_s(temp, src2);
     if (!ir2_opnd_cmp(&dest, &src1))
-        la_xvori_b(dest, src1, 0x0);
-    la_xvinsve0_w(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+        la_vori_b(dest, src1, 0x0);
+    la_vextrins_w(dest, temp, 0);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
 
     return true;
 }
@@ -3820,7 +4327,11 @@ bool translate_vrsqrtps(IR1_INST * pir1) {
     /* this x86 instruction has no exception ,so we need mask all exception */
     if (ir1_opnd_is_xmm(opnd0)) {
         la_vfrsqrt_s(dest, src);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         la_xvfrsqrt_s(dest, src);
     }
@@ -3841,7 +4352,11 @@ bool translate_vrcpps(IR1_INST * pir1) {
     /* this x86 instruction has no exception ,so we need mask all exception */
     if (ir1_opnd_is_xmm(opnd0)) {
         la_vfrecip_s(dest, src);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         la_xvfrecip_s(dest, src);
     }
@@ -3862,9 +4377,13 @@ bool translate_vrcpss(IR1_INST * pir1) {
     /* this x86 instruction has no exception ,so we need mask all exception */
     la_frecip_s(temp, src2);
     if (!ir2_opnd_cmp(&dest, &src1))
-        la_xvori_b(dest, src1, 0x0);
-    la_xvinsve0_w(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+        la_vori_b(dest, src1, 0x0);
+    la_vextrins_w(dest, temp, 0);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
 
     return true;
 }
@@ -3882,7 +4401,11 @@ bool translate_vpsignb(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         IR2_OPND src2 = load_freg128_from_ir1(opnd2);
         la_vsigncov_b(dest, src2, src1);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -3905,7 +4428,11 @@ bool translate_vpsignd(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         IR2_OPND src2 = load_freg128_from_ir1(opnd2);
         la_vsigncov_w(dest, src2, src1);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -3928,7 +4455,11 @@ bool translate_vpsignw(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         IR2_OPND src2 = load_freg128_from_ir1(opnd2);
         la_vsigncov_h(dest, src2, src1);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -3951,7 +4482,11 @@ bool translate_vpmulhw(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         IR2_OPND src2 = load_freg128_from_ir1(opnd2);
         la_vmuh_h(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -3974,7 +4509,11 @@ bool translate_vpmulhuw(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         IR2_OPND src2 = load_freg128_from_ir1(opnd2);
         la_vmuh_hu(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -4008,7 +4547,11 @@ bool translate_vpmaddwd(IR1_INST * pir1) {
             la_vmulwod_w_h(odd, src1, src2);
             la_vadd_w(dest, even, odd);
         }
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -4050,7 +4593,11 @@ bool translate_vpmaddubsw(IR1_INST * pir1) {
         la_vmulwod_h_bu_b(odd, src1, src2);
         la_vsadd_h(dest, even, odd);
 
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
 
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
@@ -4082,9 +4629,18 @@ bool translate_vphsubw(IR1_INST * pir1) {
 
     la_xvpickev_h(even, src2, src1);
     la_xvpickod_h(odd, src2, src1);
-    la_xvsub_h(dest, even, odd);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vsub_h(dest, even, odd);
+    } else {
+        la_xvsub_h(dest, even, odd);
+    }
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -4104,9 +4660,18 @@ bool translate_vphsubd(IR1_INST * pir1) {
 
     la_xvpickev_w(even, src2, src1);
     la_xvpickod_w(odd, src2, src1);
-    la_xvsub_w(dest, even, odd);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vsub_w(dest, even, odd);
+    } else {
+        la_xvsub_w(dest, even, odd);
+    }
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -4126,9 +4691,18 @@ bool translate_vphsubsw(IR1_INST * pir1) {
 
     la_xvpickev_h(even, src2, src1);
     la_xvpickod_h(odd, src2, src1);
-    la_xvssub_h(dest, even, odd);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vssub_h(dest, even, odd);
+    } else {
+        la_xvssub_h(dest, even, odd);
+    }
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -4147,22 +4721,28 @@ bool translate_vpmaxxx(IR1_INST * pir1) {
     IR1_OPCODE op = ir1_opcode(pir1);
     switch (op) {
         case dt_X86_INS_VPMAXSD:
-            tr_inst = la_xvmax_w;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmax_w : la_xvmax_w;
             break;
         case dt_X86_INS_VPMAXSW:
-            tr_inst = la_xvmax_h;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmax_h : la_xvmax_h;
             break;
         case dt_X86_INS_VPMAXSB:
-            tr_inst = la_xvmax_b;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmax_b : la_xvmax_b;
             break;
         case dt_X86_INS_VPMAXUD:
-            tr_inst = la_xvmax_wu;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmax_wu : la_xvmax_wu;
             break;
         case dt_X86_INS_VPMAXUW:
-            tr_inst = la_xvmax_hu;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmax_hu : la_xvmax_hu;
             break;
         case dt_X86_INS_VPMAXUB:
-            tr_inst = la_xvmax_bu;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmax_bu : la_xvmax_bu;
             break;
         default:
             break;
@@ -4174,7 +4754,11 @@ bool translate_vpmaxxx(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         IR2_OPND src2 = load_freg128_from_ir1(opnd2);
         tr_inst(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -4200,13 +4784,16 @@ bool translate_vpminxx(IR1_INST * pir1) {
     IR1_OPCODE op = ir1_opcode(pir1);
     switch (op) {
         case dt_X86_INS_VPMINSD:
-            tr_inst = la_xvmin_w;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmin_w : la_xvmin_w;
             break;
         case dt_X86_INS_VPMINSW:
-            tr_inst = la_xvmin_h;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmin_h : la_xvmin_h;
             break;
         case dt_X86_INS_VPMINSB:
-            tr_inst = la_xvmin_b;
+            tr_inst = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vmin_b : la_xvmin_b;
             break;
         default:
             break;
@@ -4218,7 +4805,11 @@ bool translate_vpminxx(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         IR2_OPND src2 = load_freg128_from_ir1(opnd2);
         tr_inst(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -4246,7 +4837,11 @@ bool translate_vpmuldq(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         IR2_OPND src2 = load_freg128_from_ir1(opnd2);
         la_vmulwev_d_w(dest, src1, src2);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -4270,8 +4865,12 @@ bool translate_vpshufd(IR1_INST * pir1) {
         IR2_OPND dest = load_freg128_from_ir1(opnd0);
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         uint8_t imm = ir1_opnd_uimm(opnd2);
-        la_xvshuf4i_w(dest, src1, imm);
-        set_high128_xreg_to_zero(dest);
+        la_vshuf4i_w(dest, src1, imm);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -4324,7 +4923,11 @@ bool translate_vpmaskmovx(IR1_INST * pir1) {
             la_vxor_v(dest, dest, temp1);
             store_freg128_to_ir1_mem(dest, opnd0);
         } else {
-            set_high128_xreg_to_zero(dest);
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
         }
 
     } else if (ir1_opnd_is_ymm(opnd1)) {
@@ -4407,7 +5010,11 @@ bool translate_vpinsrx(IR1_INST * pir1) {
     if (!ir2_opnd_cmp(&dest, &src1))
         la_vori_b(dest, src1, 0x0);
     tr_inst(dest, src2, imm);
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -4428,7 +5035,11 @@ bool translate_vpsllvd(IR1_INST * pir1) {
         la_vslei_wu(temp, src2, 31);
         la_vsll_w(dest, src1, src2);
         la_vand_v(dest, dest, temp);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else if (ir1_opnd_is_ymm(opnd0)) {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -4462,7 +5073,11 @@ bool translate_vpsllvq(IR1_INST * pir1) {
         la_vsle_du(temp, src2, temp);
         la_vsll_d(dest, src1, src2);
         la_vand_v(dest, dest, temp);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else if (ir1_opnd_is_ymm(opnd0)) {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -4497,7 +5112,11 @@ bool translate_vpsravd(IR1_INST * pir1) {
         la_vmini_wu(count, src2, 31);
         la_vsra_w(dest, src1, count);
 
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else if (ir1_opnd_is_ymm(opnd0)) {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -4570,7 +5189,11 @@ bool translate_vpermilps(IR1_INST * pir1) {
             if (!ir2_opnd_cmp(&result, &dest))
                 la_vori_b(dest, result, 0);
         }
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -4609,11 +5232,21 @@ bool translate_vpermilpd(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(opnd1);
         if (ir1_opnd_is_imm(opnd2)) {
             uint8_t imm = ir1_opnd_uimm(opnd2);
-            if ((imm & 3) != 2 || !ir2_opnd_cmp(&dest, &src1)) {
-                imm = 0b10100000 + ((imm & 0b00001000) << 3) + ((imm & 0b00000100) << 2) + ((imm & 0b00000010) << 1) + (imm & 0b00000001);
-                la_xvpermi_d(dest, src1, imm);
+            bool wrote = (imm & 3) != 2 || !ir2_opnd_cmp(&dest, &src1);
+            if (wrote) {
+                if (option_lsx_auto_clear) {
+                    static const uint8_t permi[4] = {0x44, 0x4e, 0xe4, 0xee};
+                    la_vshuf4i_w(dest, src1, permi[imm & 3]);
+                } else {
+                    imm = 0b10100000 + ((imm & 0b00001000) << 3) + ((imm & 0b00000100) << 2) + ((imm & 0b00000010) << 1) + (imm & 0b00000001);
+                    la_xvpermi_d(dest, src1, imm);
+                }
             }
-
+            if (option_lsx_auto_clear && wrote) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
         } else {
             IR2_OPND src2 = load_freg128_from_ir1(opnd2);
             IR2_OPND result = dest;
@@ -4625,8 +5258,12 @@ bool translate_vpermilpd(IR1_INST * pir1) {
             la_vshuf_d(result, src1, src1);
             if (!ir2_opnd_cmp(&result, &dest))
                 la_vori_b(dest, result, 0);
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
         }
-        set_high128_xreg_to_zero(dest);
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -4674,20 +5311,37 @@ bool translate_vpalignr(IR1_INST * pir1) {
         /* fast path */
         if (imm >= 32) {
             la_vxor_v(dest, dest, dest);
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
         } else if (imm >= 16 && imm < 32) {
             la_vbsrl_v(dest, src1, imm - 16);
-            set_high128_xreg_to_zero(dest);
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
         } else {
             /* slow path */
             if (imm == 0) {
                 la_vori_b(dest, src2, 0);
-                set_high128_xreg_to_zero(dest);
+                if (option_lsx_auto_clear) {
+                    cancel_pending_ymmh_zero(dest);
+                } else {
+                    set_high128_xreg_to_zero(dest);
+                }
             } else {
                 IR2_OPND temp_src2 = ra_alloc_ftemp();
                 la_vbsrl_v(temp_src2, src2, imm);
                 la_vbsll_v(dest, src1, 16 - imm);
                 la_vor_v(dest, temp_src2, dest);
-                set_high128_xreg_to_zero(dest);
+                if (option_lsx_auto_clear) {
+                    cancel_pending_ymmh_zero(dest);
+                } else {
+                    set_high128_xreg_to_zero(dest);
+                }
             }
         }
     } else {
@@ -4764,7 +5418,11 @@ bool translate_vpmulhrsw(IR1_INST * pir1) {
         la_vsrari_w(temp2, temp2, 15);
         la_vpackev_h(dest, temp2, temp1);
 
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
 
     } else {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
@@ -4967,11 +5625,21 @@ bool translate_vpackssxx(IR1_INST * pir1) {
         temp = src2;
     }
     cvt_inst(temp, src1, 0);
+    bool upper_zero = false;
     if (temp._reg_num != dest._reg_num) {
-        la_xvori_b(dest, temp, 0);
+        if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+            la_vori_b(dest, temp, 0);
+            upper_zero = true;
+        } else {
+            la_xvori_b(dest, temp, 0);
+        }
     }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (upper_zero) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -4991,6 +5659,7 @@ bool translate_vpshufhw(IR1_INST *pir1)
     uint64_t imm8 = ir1_opnd_uimm(opnd2);
     IR2_OPND dest = load_freg256_from_ir1(opnd0);
     IR2_OPND src = load_freg256_from_ir1(opnd1);
+    bool upper_zero = false;
     if (dest._reg_num != src._reg_num) {
         la_xvshuf4i_h(dest, src, imm8);
         la_xvshuf4i_d(dest, src, 0x66);
@@ -4998,10 +5667,19 @@ bool translate_vpshufhw(IR1_INST *pir1)
         IR2_OPND temp = ra_alloc_ftemp();
         la_xvshuf4i_h(temp, src, imm8);
         la_xvshuf4i_d(temp, src, 0x66);
-        la_xvori_b(dest, temp, 0);
+        if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+            la_vori_b(dest, temp, 0);
+            upper_zero = true;
+        } else {
+            la_xvori_b(dest, temp, 0);
+        }
     }
     if(ir1_opnd_is_xmm(opnd0)){
-        set_high128_xreg_to_zero(dest);
+        if (upper_zero) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -5021,6 +5699,7 @@ bool translate_vpshuflw(IR1_INST *pir1)
     uint64_t imm8 = ir1_opnd_uimm(opnd2);
     IR2_OPND dest = load_freg256_from_ir1(opnd0);
     IR2_OPND src = load_freg256_from_ir1(opnd1);
+    bool upper_zero = false;
     if (dest._reg_num != src._reg_num) {
         la_xvshuf4i_h(dest, src, imm8);
         la_xvshuf4i_d(dest, src, 0xcc);
@@ -5028,10 +5707,19 @@ bool translate_vpshuflw(IR1_INST *pir1)
         IR2_OPND temp = ra_alloc_ftemp();
         la_xvshuf4i_h(temp, src, imm8);
         la_xvshuf4i_d(temp, src, 0xcc);
-        la_xvori_b(dest, temp, 0);
+        if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+            la_vori_b(dest, temp, 0);
+            upper_zero = true;
+        } else {
+            la_xvori_b(dest, temp, 0);
+        }
     }
     if(ir1_opnd_is_xmm(opnd0)){
-        set_high128_xreg_to_zero(dest);
+        if (upper_zero) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -5049,9 +5737,17 @@ bool translate_vpavgb(IR1_INST * pir1) {
     IR2_OPND dest = load_freg256_from_ir1(opnd0);
     IR2_OPND src1 = load_freg256_from_ir1(opnd1);
     IR2_OPND src2 = load_freg256_from_ir1(opnd2);
-    la_xvavgr_bu(dest, src1, src2);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vavgr_bu(dest, src1, src2);
+    } else {
+        la_xvavgr_bu(dest, src1, src2);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -5070,9 +5766,17 @@ bool translate_vpavgw(IR1_INST * pir1) {
     IR2_OPND src1 = load_freg256_from_ir1(opnd1);
     IR2_OPND src2 = load_freg256_from_ir1(opnd2);
 
-    la_xvavgr_hu(dest, src1, src2);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vavgr_hu(dest, src1, src2);
+    } else {
+        la_xvavgr_hu(dest, src1, src2);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -5122,8 +5826,13 @@ bool translate_vdppd(IR1_INST *pir1)
     if(imm & 0x2){
         la_xvextrins_d(dest, temp1, 0x11);
     }
-    if(ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if(ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear || !(imm & 0x3)) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -5193,8 +5902,13 @@ bool translate_vdpps(IR1_INST *pir1)
     if(imm & 0x8){
         la_xvextrins_w(dest, temp1, 0x33);
     }
-    if(ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if(ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear || !(imm & 0xf)) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -5230,7 +5944,11 @@ bool translate_vmpsadbw(IR1_INST *pir1)
     if(ir1_opnd_is_xmm(opnd0)){
         la_vhaddw_wu_hu(dest, temp3, temp3);
         la_vsrlni_h_w(dest, temp2, 0);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         return true;
     }
     IR2_OPND temp_dest = ra_alloc_ftemp();
@@ -5275,9 +5993,17 @@ bool translate_vphaddw(IR1_INST *pir1)
 
     la_xvpickev_h(temp1, src2, src1);
     la_xvpickod_h(temp2, src2, src1);
-    la_xvadd_h(dest, temp1, temp2);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vadd_h(dest, temp1, temp2);
+    } else {
+        la_xvadd_h(dest, temp1, temp2);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -5301,9 +6027,17 @@ bool translate_vphaddd(IR1_INST *pir1)
 
     la_xvpickev_w(temp1, src2, src1);
     la_xvpickod_w(temp2, src2, src1);
-    la_xvadd_w(dest, temp1, temp2);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vadd_w(dest, temp1, temp2);
+    } else {
+        la_xvadd_w(dest, temp1, temp2);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -5327,9 +6061,17 @@ bool translate_vphaddsw(IR1_INST *pir1)
 
     la_xvpickev_h(temp1, src2, src1);
     la_xvpickod_h(temp2, src2, src1);
-    la_xvsadd_h(dest, temp1, temp2);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vsadd_h(dest, temp1, temp2);
+    } else {
+        la_xvsadd_h(dest, temp1, temp2);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -5351,9 +6093,17 @@ bool translate_vpsadbw(IR1_INST *pir1)
     la_xvabsd_bu(dest, src1, src2);
     la_xvhaddw_hu_bu(dest, dest, dest);
     la_xvhaddw_wu_hu(dest, dest, dest);
-    la_xvhaddw_du_wu(dest, dest, dest);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vhaddw_du_wu(dest, dest, dest);
+    } else {
+        la_xvhaddw_du_wu(dest, dest, dest);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
 
     return true;
@@ -5454,7 +6204,11 @@ bool translate_vroundps(IR1_INST *pir1)
          */
         translate_vroundps_trunc_sae(dest, src, is_xmm);
         if (is_xmm) {
-            set_high128_xreg_to_zero(dest);
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
         }
         return true;
     }
@@ -5495,7 +6249,11 @@ bool translate_vroundps(IR1_INST *pir1)
         la_movgr2fcsr(fcsr_ir2_opnd, fcsr);
         tr_inst(dest, src);
         if (ir1_opnd_is_xmm(opnd0)) {
-            set_high128_xreg_to_zero(dest);
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
         }
         la_movgr2fcsr(fcsr_ir2_opnd, fcsr_save);
 
@@ -5524,7 +6282,11 @@ bool translate_vroundps(IR1_INST *pir1)
         tr_inst(dest, src);
 	}
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     la_movgr2fcsr(fcsr_ir2_opnd, fcsr_save);
 
@@ -5585,7 +6347,11 @@ bool translate_vroundpd(IR1_INST *pir1)
         la_movgr2fcsr(fcsr_ir2_opnd, fcsr);
         tr_inst(dest, src);
         if (ir1_opnd_is_xmm(opnd0)) {
-            set_high128_xreg_to_zero(dest);
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dest);
+            } else {
+                set_high128_xreg_to_zero(dest);
+            }
         }
         la_movgr2fcsr(fcsr_ir2_opnd, fcsr_save);
 
@@ -5614,7 +6380,11 @@ bool translate_vroundpd(IR1_INST *pir1)
         tr_inst(dest, src);
 	}
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     la_movgr2fcsr(fcsr_ir2_opnd, fcsr_save);
 
@@ -5727,10 +6497,14 @@ bool translate_vroundss(IR1_INST *pir1)
         tr_inst(temp_dest, src);
         if (ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) !=
             ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))) {
-            la_xvori_b(dest, src1, 0);
+            la_vori_b(dest, src1, 0);
         }
-        la_xvinsve0_w(dest, temp_dest, 0);
-        set_high128_xreg_to_zero(dest);
+        la_vextrins_w(dest, temp_dest, 0);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         la_movgr2fcsr(fcsr_ir2_opnd, fcsr_save);
 
         ra_free_temp(temp);
@@ -5761,10 +6535,14 @@ bool translate_vroundss(IR1_INST *pir1)
     la_label(merge);
     if (ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) !=
         ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))) {
-        la_xvori_b(dest, src1, 0);
+        la_vori_b(dest, src1, 0);
     }
-    la_xvinsve0_w(dest, temp_dest, 0);
-    set_high128_xreg_to_zero(dest);
+    la_vextrins_w(dest, temp_dest, 0);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
 
     ra_free_temp(temp);
     ra_free_temp(fcsr);
@@ -5875,10 +6653,14 @@ bool translate_vroundsd(IR1_INST *pir1)
         tr_inst(temp_dest, src);
         if (ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) !=
             ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))) {
-            la_xvori_b(dest, src1, 0);
+            la_vori_b(dest, src1, 0);
         }
-        la_xvinsve0_d(dest, temp_dest, 0);
-        set_high128_xreg_to_zero(dest);
+        la_vextrins_d(dest, temp_dest, 0);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         la_movgr2fcsr(fcsr_ir2_opnd, fcsr_save);
 
         ra_free_temp(temp);
@@ -5909,10 +6691,14 @@ bool translate_vroundsd(IR1_INST *pir1)
     la_label(merge);
     if (ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) !=
         ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))) {
-        la_xvori_b(dest, src1, 0);
+        la_vori_b(dest, src1, 0);
     }
-    la_xvinsve0_d(dest, temp_dest, 0);
-    set_high128_xreg_to_zero(dest);
+    la_vextrins_d(dest, temp_dest, 0);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
 
     ra_free_temp(temp);
     ra_free_temp(fcsr);
@@ -6025,8 +6811,8 @@ bool translate_vpclmulqdq(IR1_INST * pir1) {
 
         la_xvxor_v(dest, dest, dest);
 
-        la_xvpickve2gr_d(lhs, src1_copy, (ctrl & 1) ? 1 : 0);
-        la_xvpickve2gr_d(rhs, src2_copy, (ctrl & 0x10) ? 1 : 0);
+        la_vpickve2gr_d(lhs, src1_copy, (ctrl & 1) ? 1 : 0);
+        la_vpickve2gr_d(rhs, src2_copy, (ctrl & 0x10) ? 1 : 0);
         emit_pclmul_ctz_loop(lhs, rhs, res_lo, res_hi);
         la_xvinsgr2vr_d(dest, res_lo, 0);
         la_xvinsgr2vr_d(dest, res_hi, 1);
@@ -6046,6 +6832,9 @@ bool translate_vpclmulqdq(IR1_INST * pir1) {
         ra_free_temp(rhs);
         ra_free_temp(res_lo);
         ra_free_temp(res_hi);
+        if (ir1_opnd_size(opnd2) == 128) {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         IR2_OPND src1 = ra_alloc_xmm(s1);
         IR2_OPND src2;
@@ -6077,16 +6866,17 @@ bool translate_vpclmulqdq(IR1_INST * pir1) {
         la_vxor_v(dest, dest, dest);
         la_vinsgr2vr_d(dest, res_lo, 0);
         la_vinsgr2vr_d(dest, res_hi, 1);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         ra_free_temp_auto(src2);
         ra_free_temp(ftemp);
         ra_free_temp(lhs);
         ra_free_temp(rhs);
         ra_free_temp(res_lo);
         ra_free_temp(res_hi);
-    }
-    if (ir1_opnd_size(opnd2) == 128) {
-        set_high128_xreg_to_zero(dest);
     }
     return true;
 }
@@ -6270,7 +7060,11 @@ static bool translate_vaes_xmm_ir2(IR1_INST *pir1, bool is_last)
     } else {
         gen_aesenc_ir2(dest, key);
     }
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
 
     if (key_is_temp) {
         ra_free_temp(key);
@@ -6451,7 +7245,11 @@ bool translate_vpsrlvd(IR1_INST * pir1) {
         la_vslei_wu(temp, src2, 31);
         la_vsrl_w(dest, src1, src2);
         la_vand_v(dest, dest, temp);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else if (ir1_opnd_is_ymm(opnd0)) {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -6484,7 +7282,11 @@ bool translate_vpsrlvq(IR1_INST * pir1) {
         la_vsle_du(temp, src2, temp);
         la_vsrl_d(dest, src1, src2);
         la_vand_v(dest, dest, temp);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else if (ir1_opnd_is_ymm(opnd0)) {
         IR2_OPND dest = load_freg256_from_ir1(opnd0);
         IR2_OPND src1 = load_freg256_from_ir1(opnd1);
@@ -6540,28 +7342,28 @@ bool translate_vpgatherdd(IR1_INST *pir1)
     }
 
     /* fetch the first element in vsib */
-    la_xvpickve2gr_w(temp_index, index_op, 0);
+    la_vpickve2gr_w(temp_index, index_op, 0);
     adjust_vsib_index(temp_index, temp_addr, temp_index,
                     ir1_opnd_scale(opnd1));
     la_ld_w(temp_index, temp_index, 0);
     la_xvinsgr2vr_w(temp_dest, temp_index, 0);
 
     /* fetch the second element in vsib */
-    la_xvpickve2gr_w(temp_index, index_op, 1);
+    la_vpickve2gr_w(temp_index, index_op, 1);
     adjust_vsib_index(temp_index, temp_addr, temp_index,
                     ir1_opnd_scale(opnd1));
     la_ld_w(temp_index, temp_index, 0);
     la_xvinsgr2vr_w(temp_dest, temp_index, 1);
 
     /* fetch the third element in vsib */
-    la_xvpickve2gr_w(temp_index, index_op, 2);
+    la_vpickve2gr_w(temp_index, index_op, 2);
     adjust_vsib_index(temp_index, temp_addr, temp_index,
                     ir1_opnd_scale(opnd1));
     la_ld_w(temp_index, temp_index, 0);
     la_xvinsgr2vr_w(temp_dest, temp_index, 2);
 
     /* fetch the fourth element in vsib */
-    la_xvpickve2gr_w(temp_index, index_op, 3);
+    la_vpickve2gr_w(temp_index, index_op, 3);
     adjust_vsib_index(temp_index, temp_addr, temp_index,
                     ir1_opnd_scale(opnd1));
     la_ld_w(temp_index, temp_index, 0);
@@ -6596,10 +7398,19 @@ bool translate_vpgatherdd(IR1_INST *pir1)
         la_ld_w(temp_index, temp_index, 0);
         la_xvinsgr2vr_w(temp_dest, temp_index, 7);
     }
-    la_xvbitsel_v(dest, dest, temp_dest, temp_mask);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vbitsel_v(dest, dest, temp_dest, temp_mask);
+    } else {
+        la_xvbitsel_v(dest, dest, temp_dest, temp_mask);
+    }
     la_xvxor_v(mask, mask, mask);
-    if(ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if(ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -6632,14 +7443,14 @@ bool translate_vpgatherqd(IR1_INST *pir1)
     }
 
     /* fetch the first element in vsib */
-    la_xvpickve2gr_d(temp_index, index_op, 0);
+    la_vpickve2gr_d(temp_index, index_op, 0);
     adjust_vsib_index(temp_index, temp_addr, temp_index,
                     ir1_opnd_scale(opnd1));
     la_ld_w(temp_index, temp_index, 0);
     la_xvinsgr2vr_w(temp_dest, temp_index, 0);
 
     /* fetch the second element in vsib */
-    la_xvpickve2gr_d(temp_index, index_op, 1);
+    la_vpickve2gr_d(temp_index, index_op, 1);
     adjust_vsib_index(temp_index, temp_addr, temp_index,
                     ir1_opnd_scale(opnd1));
     la_ld_w(temp_index, temp_index, 0);
@@ -6661,8 +7472,12 @@ bool translate_vpgatherqd(IR1_INST *pir1)
         la_xvinsgr2vr_w(temp_dest, temp_index, 3);
     }
     if(ir1_index_reg_is_ymm(opnd1)) {
-        la_xvbitsel_v(dest, dest, temp_dest, temp_mask);
-        set_high128_xreg_to_zero(dest);
+        la_vbitsel_v(dest, dest, temp_dest, temp_mask);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     else {
         la_xvbitsel_v(temp_dest, dest, temp_dest, temp_mask);
@@ -6706,14 +7521,14 @@ bool translate_vpgatherdq(IR1_INST *pir1)
     }
 
     /* fetch the first element in vsib */
-    la_xvpickve2gr_w(temp_index, index_op, 0);
+    la_vpickve2gr_w(temp_index, index_op, 0);
     adjust_vsib_index(temp_index, temp_addr, temp_index,
                     ir1_opnd_scale(opnd1));
     la_ld_d(temp_index, temp_index, 0);
     la_xvinsgr2vr_d(temp_dest, temp_index, 0);
 
     /* fetch the second element in vsib */
-    la_xvpickve2gr_w(temp_index, index_op, 1);
+    la_vpickve2gr_w(temp_index, index_op, 1);
     adjust_vsib_index(temp_index, temp_addr, temp_index,
                     ir1_opnd_scale(opnd1));
     la_ld_d(temp_index, temp_index, 0);
@@ -6721,22 +7536,30 @@ bool translate_vpgatherdq(IR1_INST *pir1)
 
     if(ir1_opnd_is_ymm(opnd0)){
         /* fetch the third element in vsib */
-        la_xvpickve2gr_w(temp_index, index_op, 2);
+        la_vpickve2gr_w(temp_index, index_op, 2);
         adjust_vsib_index(temp_index, temp_addr, temp_index,
                         ir1_opnd_scale(opnd1));
         la_ld_d(temp_index, temp_index, 0);
         la_xvinsgr2vr_d(temp_dest, temp_index, 2);
 
         /* fetch the fourth element in vsib */
-        la_xvpickve2gr_w(temp_index, index_op, 3);
+        la_vpickve2gr_w(temp_index, index_op, 3);
         adjust_vsib_index(temp_index, temp_addr, temp_index,
                         ir1_opnd_scale(opnd1));
         la_ld_d(temp_index, temp_index, 0);
         la_xvinsgr2vr_d(temp_dest, temp_index, 3);
     }
-    la_xvbitsel_v(dest, dest, temp_dest, temp_mask);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vbitsel_v(dest, dest, temp_dest, temp_mask);
+    } else {
+        la_xvbitsel_v(dest, dest, temp_dest, temp_mask);
+    }
     if(ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     la_xvxor_v(mask, mask, mask);
 
@@ -6775,14 +7598,14 @@ bool translate_vpgatherqq(IR1_INST *pir1)
     }
 
     /* fetch the first element in vsib */
-    la_xvpickve2gr_d(temp_index, index_op, 0);
+    la_vpickve2gr_d(temp_index, index_op, 0);
     adjust_vsib_index(temp_index, temp_addr, temp_index,
                     ir1_opnd_scale(opnd1));
     la_ld_d(temp_index, temp_index, 0);
     la_xvinsgr2vr_d(temp_dest, temp_index, 0);
 
     /* fetch the second element in vsib */
-    la_xvpickve2gr_d(temp_index, index_op, 1);
+    la_vpickve2gr_d(temp_index, index_op, 1);
     adjust_vsib_index(temp_index, temp_addr, temp_index,
                     ir1_opnd_scale(opnd1));
     la_ld_d(temp_index, temp_index, 0);
@@ -6803,9 +7626,17 @@ bool translate_vpgatherqq(IR1_INST *pir1)
         la_ld_d(temp_index, temp_index, 0);
         la_xvinsgr2vr_d(temp_dest, temp_index, 3);
     }
-    la_xvbitsel_v(dest, dest, temp_dest, temp_mask);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vbitsel_v(dest, dest, temp_dest, temp_mask);
+    } else {
+        la_xvbitsel_v(dest, dest, temp_dest, temp_mask);
+    }
     if(ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     la_xvxor_v(mask, mask, mask);
 
@@ -6832,7 +7663,11 @@ bool translate_vpbroadcastb(IR1_INST *pir1)
     }
 
     if (ir1_opnd_is_xmm(opnd0)) {
-        la_xvreplve0_b(dest, src);
+        if (option_lsx_auto_clear) {
+            la_vreplvei_b(dest, src, 0);
+        } else {
+            la_xvreplve0_b(dest, src);
+        }
     } else if (ir1_opnd_is_ymm(opnd0)) {
         la_xvreplve0_b(dest, src);
     } else {
@@ -6840,7 +7675,11 @@ bool translate_vpbroadcastb(IR1_INST *pir1)
     }
 
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
 
     return true;
@@ -6866,7 +7705,11 @@ bool translate_vpbroadcastw(IR1_INST *pir1)
     }
 
     if (ir1_opnd_is_xmm(opnd0)) {
-        la_xvreplve0_h(dest, src);
+        if (option_lsx_auto_clear) {
+            la_vreplvei_h(dest, src, 0);
+        } else {
+            la_xvreplve0_h(dest, src);
+        }
     } else if (ir1_opnd_is_ymm(opnd0)) {
         la_xvreplve0_h(dest, src);
     } else {
@@ -6874,7 +7717,11 @@ bool translate_vpbroadcastw(IR1_INST *pir1)
     }
 
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
 
     return true;
