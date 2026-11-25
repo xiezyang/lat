@@ -119,16 +119,16 @@ bool translate_vpcmpeqx(IR1_INST * pir1) {
     IR2_INST * ( * tr_inst)(IR2_OPND, IR2_OPND, IR2_OPND);
     switch (op) {
         case dt_X86_INS_VPCMPEQB:
-            tr_inst = la_xvseq_b;
+            tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vseq_b : la_xvseq_b;
             break;
         case dt_X86_INS_VPCMPEQW:
-            tr_inst = la_xvseq_h;
+            tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vseq_h : la_xvseq_h;
             break;
         case dt_X86_INS_VPCMPEQD:
-            tr_inst = la_xvseq_w;
+            tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vseq_w : la_xvseq_w;
             break;
         case dt_X86_INS_VPCMPEQQ:
-            tr_inst = la_xvseq_d;
+            tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vseq_d : la_xvseq_d;
             break;
         default:
             tr_inst = NULL;
@@ -158,16 +158,16 @@ bool translate_vpcmpgtx(IR1_INST * pir1) {
     IR2_INST * ( * tr_inst)(IR2_OPND, IR2_OPND, IR2_OPND);
     switch (op) {
         case dt_X86_INS_VPCMPGTB:
-            tr_inst = la_xvslt_b;
+            tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vslt_b : la_xvslt_b;
             break;
         case dt_X86_INS_VPCMPGTW:
-            tr_inst = la_xvslt_h;
+            tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vslt_h : la_xvslt_h;
             break;
         case dt_X86_INS_VPCMPGTD:
-            tr_inst = la_xvslt_w;
+            tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vslt_w : la_xvslt_w;
             break;
         case dt_X86_INS_VPCMPGTQ:
-            tr_inst = la_xvslt_d;
+            tr_inst = ir1_opnd_is_xmm(opnd0) ? la_vslt_d : la_xvslt_d;
             break;
         default:
             tr_inst = NULL;
@@ -562,7 +562,7 @@ bool translate_vcmptruepd(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
         la_vfcmp_cond_d(dest, src1, src2, X86_FCMP_COND_TRUE);
-        la_xvori_b(dest, dest, 0xff);
+        la_vori_b(dest, dest, 0xff);
         set_high128_xreg_to_zero(dest);
     }
     return true;
@@ -949,7 +949,7 @@ bool translate_vcmptrue_uspd(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
         la_vfcmp_cond_d(dest, src1, src2, X86_FCMP_COND_TRUE_US);
-        la_xvori_b(dest, dest, 0xff);
+        la_vori_b(dest, dest, 0xff);
         set_high128_xreg_to_zero(dest);
     }
     return true;
@@ -1420,7 +1420,7 @@ bool translate_vcmptrueps(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
         la_vfcmp_cond_s(dest, src1, src2, X86_FCMP_COND_TRUE);
-        la_xvori_b(dest, dest, 0xff);
+        la_vori_b(dest, dest, 0xff);
         set_high128_xreg_to_zero(dest);
     }
     return true;
@@ -1807,7 +1807,7 @@ bool translate_vcmptrue_usps(IR1_INST * pir1) {
         IR2_OPND src1 = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
         IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
         la_vfcmp_cond_s(dest, src1, src2, X86_FCMP_COND_TRUE_US);
-        la_xvori_b(dest, dest, 0xff);
+        la_vori_b(dest, dest, 0xff);
         set_high128_xreg_to_zero(dest);
     }
     return true;
@@ -1916,7 +1916,7 @@ bool translate_vcmpeqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_EQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -1945,7 +1945,7 @@ bool translate_vcmpltsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_LT);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -1974,7 +1974,7 @@ bool translate_vcmplesd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_LE);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2003,7 +2003,7 @@ bool translate_vcmpunordsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_UNORD);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2032,7 +2032,7 @@ bool translate_vcmpneqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_NEQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2061,7 +2061,7 @@ bool translate_vcmpnltsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp2, temp1, X86_FCMP_COND_NLT);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2090,7 +2090,7 @@ bool translate_vcmpnlesd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp2, temp1, X86_FCMP_COND_NLE);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2119,7 +2119,7 @@ bool translate_vcmpordsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_ORD);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2148,7 +2148,7 @@ bool translate_vcmpeq_uqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_EQ_UQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2177,7 +2177,7 @@ bool translate_vcmpngesd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_NGE);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2206,7 +2206,7 @@ bool translate_vcmpngtsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_NGT);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2235,7 +2235,7 @@ bool translate_vcmpfalsesd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_FALSE);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2264,7 +2264,7 @@ bool translate_vcmpneq_oqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_NEQ_OQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2293,7 +2293,7 @@ bool translate_vcmpgesd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp2, temp1, X86_FCMP_COND_GE);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2322,7 +2322,7 @@ bool translate_vcmpgtsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp2, temp1, X86_FCMP_COND_GT);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2349,10 +2349,10 @@ bool translate_vcmptruesd(IR1_INST * pir1) {
     la_vreplve_d(temp1, src1, zero_ir2_opnd);
     la_vreplve_d(temp2, src2, zero_ir2_opnd);
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_TRUE);
-    la_xvori_b(result, result, 0xff);
+    la_vori_b(result, result, 0xff);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2381,7 +2381,7 @@ bool translate_vcmpeq_ossd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_EQ_OS);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2410,7 +2410,7 @@ bool translate_vcmplt_oqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_LT_OQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2439,7 +2439,7 @@ bool translate_vcmple_oqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_LE_OQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2468,7 +2468,7 @@ bool translate_vcmpunord_ssd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_UNORD_S);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2497,7 +2497,7 @@ bool translate_vcmpneq_ussd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_NEQ_US);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2526,7 +2526,7 @@ bool translate_vcmpnlt_uqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp2, temp1, X86_FCMP_COND_NLT_UQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2555,7 +2555,7 @@ bool translate_vcmpnle_uqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp2, temp1, X86_FCMP_COND_NLE_UQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2584,7 +2584,7 @@ bool translate_vcmpord_ssd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_ORD_S);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2613,7 +2613,7 @@ bool translate_vcmpeq_ussd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_EQ_US);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2642,7 +2642,7 @@ bool translate_vcmpnge_uqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_NGE_UQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2671,7 +2671,7 @@ bool translate_vcmpngt_uqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_NGT_UQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2700,7 +2700,7 @@ bool translate_vcmpfalse_ossd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_FALSE_OS);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2729,7 +2729,7 @@ bool translate_vcmpneq_ossd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_NEQ_OS);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2758,7 +2758,7 @@ bool translate_vcmpge_oqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp2, temp1, X86_FCMP_COND_GE_OQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2787,7 +2787,7 @@ bool translate_vcmpgt_oqsd(IR1_INST * pir1) {
     la_vfcmp_cond_d(result, temp2, temp1, X86_FCMP_COND_GT_OQ);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2814,10 +2814,10 @@ bool translate_vcmptrue_ussd(IR1_INST * pir1) {
     la_vreplve_d(temp1, src1, zero_ir2_opnd);
     la_vreplve_d(temp2, src2, zero_ir2_opnd);
     la_vfcmp_cond_d(result, temp1, temp2, X86_FCMP_COND_TRUE_US);
-    la_xvori_b(result, result, 0xff);
+    la_vori_b(result, result, 0xff);
     la_vshuf4i_d(result, src1, 0xc);
     if (!can_write_dest) {
-        la_xvori_b(dest, result, 0);
+        la_vori_b(dest, result, 0);
         ra_free_temp(result);
     }
     set_high128_xreg_to_zero(dest);
@@ -2926,9 +2926,9 @@ bool translate_vcmpeqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_EQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -2955,9 +2955,9 @@ bool translate_vcmpltss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_LT);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -2984,9 +2984,9 @@ bool translate_vcmpless(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_LE);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3013,9 +3013,9 @@ bool translate_vcmpunordss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_UNORD);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3042,9 +3042,9 @@ bool translate_vcmpneqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_NEQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3071,9 +3071,9 @@ bool translate_vcmpnltss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp2, temp1, X86_FCMP_COND_NLT);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3100,9 +3100,9 @@ bool translate_vcmpnless(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp2, temp1, X86_FCMP_COND_NLE);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3129,9 +3129,9 @@ bool translate_vcmpordss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_ORD);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3158,9 +3158,9 @@ bool translate_vcmpeq_uqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_EQ_UQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3187,9 +3187,9 @@ bool translate_vcmpngess(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_NGE);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3216,9 +3216,9 @@ bool translate_vcmpngtss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_NGT);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3245,9 +3245,9 @@ bool translate_vcmpfalsess(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_FALSE);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3274,9 +3274,9 @@ bool translate_vcmpneq_oqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_NEQ_OQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3303,9 +3303,9 @@ bool translate_vcmpgess(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp2, temp1, X86_FCMP_COND_GE);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3332,9 +3332,9 @@ bool translate_vcmpgtss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp2, temp1, X86_FCMP_COND_GT);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3360,11 +3360,11 @@ bool translate_vcmptruess(IR1_INST *pir1)
 	la_vreplve_w(temp1, src1, zero_ir2_opnd);
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_TRUE);
-	la_xvori_b(dest_temp, dest_temp, 0xff);
+	la_vori_b(dest_temp, dest_temp, 0xff);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3391,9 +3391,9 @@ bool translate_vcmpeq_osss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_EQ_OS);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3420,9 +3420,9 @@ bool translate_vcmplt_oqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_LT_OQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3449,9 +3449,9 @@ bool translate_vcmple_oqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_LE_OQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3478,9 +3478,9 @@ bool translate_vcmpunord_sss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_UNORD_S);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3507,9 +3507,9 @@ bool translate_vcmpneq_usss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_NEQ_US);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3536,9 +3536,9 @@ bool translate_vcmpnlt_uqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp2, temp1, X86_FCMP_COND_NLT_UQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3565,9 +3565,9 @@ bool translate_vcmpnle_uqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp2, temp1, X86_FCMP_COND_NLE_UQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3594,9 +3594,9 @@ bool translate_vcmpord_sss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_ORD_S);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3623,9 +3623,9 @@ bool translate_vcmpeq_usss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_EQ_US);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3652,9 +3652,9 @@ bool translate_vcmpnge_uqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_NGE_UQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3681,9 +3681,9 @@ bool translate_vcmpngt_uqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_NGT_UQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3710,9 +3710,9 @@ bool translate_vcmpfalse_osss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_FALSE_OS);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3739,9 +3739,9 @@ bool translate_vcmpneq_osss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_NEQ_OS);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3768,9 +3768,9 @@ bool translate_vcmpge_oqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp2, temp1, X86_FCMP_COND_GE_OQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3797,9 +3797,9 @@ bool translate_vcmpgt_oqss(IR1_INST *pir1)
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp2, temp1, X86_FCMP_COND_GT_OQ);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);
@@ -3825,11 +3825,11 @@ bool translate_vcmptrue_usss(IR1_INST *pir1)
 	la_vreplve_w(temp1, src1, zero_ir2_opnd);
 	la_vreplve_w(temp2, src2, zero_ir2_opnd);
 	la_vfcmp_cond_s(dest_temp, temp1, temp2, X86_FCMP_COND_TRUE_US);
-	la_xvori_b(dest_temp, dest_temp, 0xff);
+	la_vori_b(dest_temp, dest_temp, 0xff);
 	if(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))){
-		la_xvori_b(dest, src1, 0);
+		la_vori_b(dest, src1, 0);
 	}
-	la_xvinsve0_w(dest, dest_temp, 0);
+	la_vextrins_w(dest, dest_temp, 0);
 	set_high128_xreg_to_zero(dest);
 
 	ra_free_temp(temp1);

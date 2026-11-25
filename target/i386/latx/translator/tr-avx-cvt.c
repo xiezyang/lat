@@ -61,7 +61,7 @@ bool translate_vcvtpd2ps(IR1_INST * pir1) {
         la_xvpermi_q(result, src, XVPERMI_Q_4_0(1, 1));
         la_vfcvt_s_d(result, result, src);
         if (!ir2_opnd_cmp(&result, &dest))
-            la_xvori_b(dest, result, 0);
+            la_vori_b(dest, result, 0);
         set_high128_xreg_to_zero(dest);
     } else {
         lsassert(0);
@@ -337,7 +337,7 @@ bool translate_vcvtps2dq(IR1_INST * pir1) {
         la_vinsgr2vr_w(temp, temp_int, 3);
 
         la_label(label_over);
-        la_xvori_b(dest, temp, 0);
+        la_vori_b(dest, temp, 0);
         set_high128_xreg_to_zero(dest);
         ra_free_temp(temp_fcsr);
         ra_free_temp(temp_int);
@@ -513,7 +513,7 @@ bool translate_vcvtpd2dq(IR1_INST * pir1) {
         la_vinsgr2vr_w(temp, temp_int, 3);
 
         la_label(label_over);
-        la_xvori_b(dest, temp, 0);
+        la_vori_b(dest, temp, 0);
         set_high128_xreg_to_zero(dest);
         ra_free_temp(temp_fcsr);
         ra_free_temp(temp_int);
@@ -586,7 +586,7 @@ bool translate_vcvtsd2ss(IR1_INST * pir1) {
     la_fcvt_s_d(temp, src2);
     if (!ir2_opnd_cmp(&dest, &src1))
         la_vori_b(dest, src1, 0);
-    la_xvinsve0_w(dest, temp, 0);
+    la_vextrins_w(dest, temp, 0);
     set_high128_xreg_to_zero(dest);
     set_fpu_rounding_mode(fcsr_opnd);
     return true;
@@ -617,7 +617,7 @@ bool translate_vcvtsi2sd(IR1_INST * pir1) {
         lsassert(0);
     }
     if (ir2_opnd_cmp(&dest, &src1)) {
-        la_xvinsve0_d(dest, result, 0);
+        la_vextrins_d(dest, result, 0);
     } else {
         la_vshuf4i_d(dest, src1, 0xc);
     }
@@ -640,7 +640,7 @@ bool translate_vcvtss2sd(IR1_INST * pir1) {
 
     la_fcvt_d_s(result, src2);
     if (ir2_opnd_cmp(&dest, &src1)) {
-        la_xvinsve0_d(dest, result, 0);
+        la_vextrins_d(dest, result, 0);
     } else {
         la_vshuf4i_d(dest, src1, 0xc);
     }
@@ -668,9 +668,9 @@ bool translate_vcvtsi2ss(IR1_INST * pir1) {
         la_ffint_s_w(temp, temp);
     }
     if (ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)) != ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1))) {
-        la_xvori_b(dest, src1, 0);
+        la_vori_b(dest, src1, 0);
     }
-    la_xvinsve0_w(dest, temp, 0);
+    la_vextrins_w(dest, temp, 0);
     set_high128_xreg_to_zero(dest);
     set_fpu_rounding_mode(fcsr_opnd);
     return true;
@@ -792,7 +792,7 @@ bool translate_vcvttpd2dq(IR1_INST * pir1) {
         la_vinsgr2vr_w(temp, temp_int, 3);
 
         la_label(label_over);
-        la_xvori_b(dest, temp, 0);
+        la_vori_b(dest, temp, 0);
         set_high128_xreg_to_zero(dest);
         ra_free_temp(temp_fcsr);
         ra_free_temp(temp_int);
@@ -1094,7 +1094,7 @@ bool translate_vcvttps2dq(IR1_INST * pir1) {
         la_vinsgr2vr_w(temp, temp_int, 3);
 
         la_label(label_over);
-        la_xvori_b(dest, temp, 0);
+        la_vori_b(dest, temp, 0);
         set_high128_xreg_to_zero(dest);
         ra_free_temp(temp_fcsr);
         ra_free_temp(temp_int);
