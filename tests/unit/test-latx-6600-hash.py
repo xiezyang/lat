@@ -215,6 +215,9 @@ int main(void) {
 #include <stdlib.h>
 #include <string.h>
 static int option_hash, option_aot;
+static int option_unaligned_atomic;
+static bool have_am(void) { return false; }
+#define error_report(...) fprintf(stderr, __VA_ARGS__)
 """ + function("linux-user/main.c", "handle_arg_latx_hash") + "\n" + function(
             "target/i386/latx/latx-options.c", "latx_options_finalize") + """
 int main(int argc, char **argv) {

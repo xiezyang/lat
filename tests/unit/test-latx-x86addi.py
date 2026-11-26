@@ -218,6 +218,9 @@ int main(void) {
 #include <stdio.h>
 #include <string.h>
 static int option_x86addi, option_aot;
+static int option_unaligned_atomic;
+static bool have_am(void) { return false; }
+#define error_report(...) fprintf(stderr, __VA_ARGS__)
 """
         source += function(ROOT / 'linux-user/main.c', 'handle_arg_latx_x86addi')
         source += function(LATX / 'latx-options.c', 'latx_options_finalize')
