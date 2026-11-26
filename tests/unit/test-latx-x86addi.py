@@ -228,6 +228,11 @@ int main(void) {
 #include <stdbool.h>
 #include <stdlib.h>
 static int option_float80, option_aot;
+#include <stdio.h>
+#include <string.h>
+static int option_unaligned_atomic;
+static bool have_am(void) { return false; }
+#define error_report(...) fprintf(stderr, __VA_ARGS__)
 """
         source += FEATURE_DEFINES
         source += function(OPTIONS, 'latx_float80_x87_options') + '\n'
