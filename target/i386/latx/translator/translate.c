@@ -2512,6 +2512,39 @@ static bool is_softfpu_eflags_insn(IR1_OPCODE opcode)
     }
 }
 
+/* Only instructions whose SW writes use store_x87_status may retain SCR2/SCR3.
+ * Control/environment changes, observers, MMX and non-x87 instructions end
+ * the run.  No flush is necessary: the cached state is always write-through.
+ */
+static bool softfpu_stack_state_cache_eligible(IR1_OPCODE opcode)
+{
+    if (option_softfpu != 2 || !option_stack || !option_float80) {
+        return false;
+    }
+    if (softfpu_fast_mask(opcode) &&
+        softfpu_region_class(opcode) == SOFTFPU_REGION_TRANSPARENT) {
+        return true;
+    }
+    switch (opcode) {
+    case dt_X86_INS_FLD:
+    case dt_X86_INS_FILD:
+    case dt_X86_INS_FLD1:
+    case dt_X86_INS_FLDZ:
+    case dt_X86_INS_FLDL2E:
+    case dt_X86_INS_FLDL2T:
+    case dt_X86_INS_FLDLG2:
+    case dt_X86_INS_FLDLN2:
+    case dt_X86_INS_FLDPI:
+    case dt_X86_INS_FFREE:
+    case dt_X86_INS_FFREEP:
+    case dt_X86_INS_FINCSTP:
+    case dt_X86_INS_FDECSTP:
+        return true;
+    default:
+        return false;
+    }
+}
+
 static int softfpu_region_last_required(IR1_INST *first, int count)
 {
     int last_required = 0;
@@ -2566,6 +2599,7 @@ int tr_ir2_generate(struct TranslationBlock *tb)
     int softfpu_region_end = -1;
 
     lsenv->tr_data->softfpu_region_active = false;
+    lsenv->tr_data->softfpu_stack_state_cached = false;
 
 #ifdef CONFIG_LATX_MONITOR_SHARED_MEM
     if (option_monitor_shared_mem && tb->checksum) {
@@ -2676,6 +2710,13 @@ int tr_ir2_generate(struct TranslationBlock *tb)
         }
 #endif
 
+        bool cache_state =
+            softfpu_stack_state_cache_eligible(ir1_opcode(pir1));
+        if (cache_state && !lsenv->tr_data->softfpu_stack_state_cached) {
+            gen_softfpu_stack_state_cache_enter();
+        }
+        lsenv->tr_data->softfpu_stack_state_cached = cache_state;
+
         bool x87_insn = option_softfpu &&
                          is_softfpu_x87_insn(ir1_opcode(pir1));
         if (x87_insn && !x87_fcsr_active) {
@@ -2728,6 +2769,7 @@ int tr_ir2_generate(struct TranslationBlock *tb)
      * but the next TB starts with an empty pending mask. Materialize the
      * remaining upper zeros before leaving this TB's instruction body.
      */
+    lsenv->tr_data->softfpu_stack_state_cached = false;
     emit_ymmh_zeros();
     lsenv->tr_data->ymmh_zero_pending = 0;
     if (x87_fcsr_active) {

@@ -231,6 +231,62 @@ void restore_imm_cache(void)
 }
 #endif
 
+/*
+ * Keep env authoritative at every guest instruction boundary, including faults
+ * and asynchronous signals.  SCR2/SCR3 cache SW/CW only; a changed SW is written
+ * through immediately.  Helpers can change either word or scratch register, so
+ * their epilogue reloads both.  No signal-recovery metadata is needed.
+ */
+void gen_softfpu_stack_state_cache_enter(void)
+{
+    IR2_OPND state = ra_alloc_itemp();
+    IR2_OPND control = ra_alloc_itemp();
+    int sw_offset = lsenv_offset_of_status_word(lsenv);
+
+    lsassert(lsenv_offset_of_control_word(lsenv) == sw_offset + 2);
+    la_ld_wu(state, env_ir2_opnd, sw_offset);
+    la_bstrpick_d(control, state, 31, 16);
+    la_gr2scr(scr3_ir2_opnd, control);
+    la_bstrpick_d(state, state, 15, 0);
+    la_gr2scr(scr2_ir2_opnd, state);
+    ra_free_temp(control);
+    ra_free_temp(state);
+}
+
+static void load_x87_control(IR2_OPND dest)
+{
+    if (lsenv->tr_data->softfpu_stack_state_cached) {
+        la_scr2gr(dest, scr3_ir2_opnd);
+    } else {
+        la_ld_hu(dest, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
+    }
+}
+
+static void load_x87_status(IR2_OPND dest)
+{
+    if (lsenv->tr_data->softfpu_stack_state_cached) {
+        la_scr2gr(dest, scr2_ir2_opnd);
+    } else {
+        la_ld_hu(dest, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+    }
+}
+
+static void store_x87_status(IR2_OPND value)
+{
+    if (lsenv->tr_data->softfpu_stack_state_cached) {
+        IR2_OPND previous = ra_alloc_itemp();
+        IR2_OPND unchanged = ra_alloc_label();
+        la_scr2gr(previous, scr2_ir2_opnd);
+        la_beq(value, previous, unchanged);
+        la_st_h(value, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+        la_gr2scr(scr2_ir2_opnd, value);
+        la_label(unchanged);
+        ra_free_temp(previous);
+    } else {
+        la_st_h(value, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+    }
+}
+
 static void la_fpu_push(void)
 {
     IR2_OPND top_opnd = ra_alloc_itemp();
@@ -260,10 +316,10 @@ static void la_fpu_pop(void)
     IR2_OPND done = ra_alloc_label();
     if (option_float80) {
         IR2_OPND masked = ra_alloc_label();
-        la_ld_hu(temp, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
+        load_x87_control(temp);
         la_andi(temp, temp, 1 << X87_SR_OFF_DE);
         la_bne(temp, zero_ir2_opnd, masked);
-        la_ld_hu(temp, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+        load_x87_status(temp);
         la_andi(temp, temp, 1 << X87_SR_OFF_DE);
         la_bne(temp, zero_ir2_opnd, done);
         la_label(masked);
@@ -423,64 +479,49 @@ static void la_update_fp_status(IR2_OPND cw_opnd)
 
 static void la_update_sw_by_fcsr(IR2_OPND sw_opnd)
 {
-    int status_offset = lsenv_offset_of_status_word(lsenv);
-    lsassert(status_offset <= 0x7ff);
-    la_ld_h(sw_opnd, env_ir2_opnd, status_offset);
+    lsassert(lsenv_offset_of_status_word(lsenv) <= 0x7ff);
+    load_x87_status(sw_opnd);
 
     IR2_OPND fcsr = ra_alloc_itemp();
     IR2_OPND temp1 = ra_alloc_itemp();
     la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
 
-    /* update float exceptions from fcsr */
-    /*  invalid-arithmetic-operand exception */
-    IR2_OPND label_I = ra_alloc_label();
-    la_bstrpick_w(temp1, fcsr, FCSR_OFF_FLAGS_V, FCSR_OFF_FLAGS_V);
-    la_beq(temp1, zero_ir2_opnd, label_I);
-    la_ori(sw_opnd, sw_opnd, 0x1 << X87_SR_OFF_IE);
-    la_label(label_I);
-    /* Divide-By-Zero Exception */
-    IR2_OPND label_Z = ra_alloc_label();
-    la_bstrpick_w(temp1, fcsr, FCSR_OFF_FLAGS_Z, FCSR_OFF_FLAGS_Z);
-    la_beq(temp1, zero_ir2_opnd, label_Z);
-    la_ori(sw_opnd, sw_opnd, 0x1 << X87_SR_OFF_ZE);
-    la_label(label_Z);
-    /* Numeric Overflow Exception */
-    IR2_OPND label_O = ra_alloc_label();
-    la_bstrpick_w(temp1, fcsr, FCSR_OFF_FLAGS_O, FCSR_OFF_FLAGS_O);
-    la_beq(temp1, zero_ir2_opnd, label_O);
-    la_ori(sw_opnd, sw_opnd, 0x1 << X87_SR_OFF_OE);
-    la_label(label_O);
-    /* Numeric Underflow Exception */
-    IR2_OPND label_U = ra_alloc_label();
-    la_bstrpick_w(temp1, fcsr, FCSR_OFF_FLAGS_U, FCSR_OFF_FLAGS_U);
-    la_beq(temp1, zero_ir2_opnd, label_U);
-    la_ori(sw_opnd, sw_opnd, 0x1 << X87_SR_OFF_UE);
-    la_label(label_U);
-    /* Inexact-Result (Precision) Exception */
-    IR2_OPND label_P = ra_alloc_label();
-    la_bstrpick_w(temp1, fcsr, FCSR_OFF_FLAGS_I, FCSR_OFF_FLAGS_I);
-    la_beq(temp1, zero_ir2_opnd, label_P);
-    la_ori(sw_opnd, sw_opnd, 0x1 << X87_SR_OFF_PE);
-    la_label(label_P);
-    /* Denormal operand exception. */
-    IR2_OPND label_D = ra_alloc_label();
-    la_bstrpick_w(temp1, fcsr, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_D);
-    la_beq(temp1, zero_ir2_opnd, label_D);
-    la_ori(sw_opnd, sw_opnd, 0x1 << X87_SR_OFF_DE);
-    la_label(label_D);
+    IR2_OPND done = ra_alloc_label();
+    if (lsenv->tr_data->softfpu_stack_state_cached) {
+        IR2_OPND update = ra_alloc_label();
+        /* Exact arithmetic with no pending D cannot change SW.  Keep the
+         * old-D case: it may still need ES/B even with no new FCSR flags. */
+        la_bstrpick_w(temp1, fcsr, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_I);
+        la_bne(temp1, zero_ir2_opnd, update);
+        la_andi(temp1, sw_opnd, 1 << X87_SR_OFF_DE);
+        la_beq(temp1, zero_ir2_opnd, done);
+        la_label(update);
+    }
+
+    /* Reversed FCSR[19:16] maps Z/O/U/I to x87 bits 2..5. */
+    la_bitrev_w(temp1, fcsr);
+    la_bstrpick_d(temp1, temp1, 15, 12);
+    la_slli_d(temp1, temp1, X87_SR_OFF_ZE);
+    la_or(sw_opnd, sw_opnd, temp1);
+    la_bstrpick_d(temp1, fcsr, FCSR_OFF_FLAGS_V, FCSR_OFF_FLAGS_V);
+    la_or(sw_opnd, sw_opnd, temp1);
+    la_bstrpick_d(temp1, fcsr, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_D);
+    la_slli_d(temp1, temp1, X87_SR_OFF_DE);
+    la_or(sw_opnd, sw_opnd, temp1);
 
     /* An unmasked D is pending until a waiting x87 instruction reports it. */
     IR2_OPND masked_d = ra_alloc_label();
     la_andi(temp1, sw_opnd, 1 << X87_SR_OFF_DE);
     la_beq(temp1, zero_ir2_opnd, masked_d);
-    la_ld_hu(temp1, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
+    load_x87_control(temp1);
     la_andi(temp1, temp1, 1 << X87_SR_OFF_DE);
     la_bne(temp1, zero_ir2_opnd, masked_d);
     li_d(temp1, (1 << 7) | (1 << 15));
     la_or(sw_opnd, sw_opnd, temp1);
     la_label(masked_d);
 
-    la_st_h(sw_opnd, env_ir2_opnd, status_offset);
+    store_x87_status(sw_opnd);
+    la_label(done);
     ra_free_temp(fcsr);
     ra_free_temp(temp1);
 }
@@ -489,8 +530,7 @@ static void la_update_fp_status_from_env(void)
 {
     IR2_OPND cw_opnd = ra_alloc_itemp();
 
-    la_ld_hu(cw_opnd, env_ir2_opnd,
-             lsenv_offset_of_control_word(lsenv));
+    load_x87_control(cw_opnd);
     la_update_fp_status(cw_opnd);
     ra_free_temp(cw_opnd);
 }
@@ -500,14 +540,12 @@ void gen_softfpu_x87_fcsr_enter(void)
     IR2_OPND cw_opnd = ra_alloc_itemp();
     IR2_OPND fcsr_opnd = ra_alloc_itemp();
 
-    la_ld_hu(cw_opnd, env_ir2_opnd,
-             lsenv_offset_of_control_word(lsenv));
+    load_x87_control(cw_opnd);
     la_movfcsr2gr(fcsr_opnd, fcsr_ir2_opnd);
     update_fcsr_rm(cw_opnd, fcsr_opnd);
     la_movgr2fcsr(fcsr_ir2_opnd, fcsr_opnd);
     if (option_float80) {
-        la_ld_hu(cw_opnd, env_ir2_opnd,
-                 lsenv_offset_of_control_word(lsenv));
+        load_x87_control(cw_opnd);
         la_bstrpick_w(cw_opnd, cw_opnd, 9, 8);
         update_fcsr_pm(cw_opnd);
     }
@@ -562,6 +600,9 @@ void gen_softfpu_helper_epilogue(IR1_INST *pir1)
     }
     restore_gpr();
     restore_eflags(pir1);
+    if (lsenv->tr_data->softfpu_stack_state_cached) {
+        gen_softfpu_stack_state_cache_enter();
+    }
 }
 
 __attribute__((unused))
@@ -765,7 +806,7 @@ static void reconcile_float80_denormal(IR2_OPND result, bool compare)
     }
     la_label(restore);
     la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
-    la_ld_hu(value, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+    load_x87_status(value);
     la_bstrpick_w(value, value, X87_SR_OFF_DE, X87_SR_OFF_DE);
     la_bstrins_w(fcsr, value, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_D);
     la_movgr2fcsr(fcsr_ir2_opnd, fcsr);
@@ -801,7 +842,7 @@ static void la_calcute_float80(IR1_INST *pir1, IR2_OPND float80_dest,
     }
     if (op >= 0) {
         IR2_OPND cw = ra_alloc_itemp();
-        la_ld_hu(cw, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
+        load_x87_control(cw);
         la_andi(cw, cw, 1 << X87_SR_OFF_DE);
         la_bne(cw, zero_ir2_opnd, native_path);
         ra_free_temp(cw);
@@ -1623,12 +1664,12 @@ static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
     IR2_OPND compared = ra_alloc_label();
     IR2_OPND done = ra_alloc_label();
     IR2_OPND cw = ra_alloc_itemp();
-    la_ld_hu(cw, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
+    load_x87_control(cw);
     la_andi(cw, cw, 1 << X87_SR_OFF_DE);
     la_bne(cw, zero_ir2_opnd, native_path);
     gen_float80_unmasked(pir1, dest, st0, ft0,
                         is_quiet ? LATX_FP80_UCOM : LATX_FP80_COM);
-    la_ld_hu(cw, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+    load_x87_status(cw);
     la_andi(cw, cw, 1 << X87_SR_OFF_DE);
     la_bne(cw, zero_ir2_opnd, done);
     la_b(compared);
@@ -1644,7 +1685,7 @@ static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
     if (is_eflags) {
         la_x86mfflag(fpus_eflags, 0x3f);
     } else {
-        la_ld_h(fpus_eflags, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+        load_x87_status(fpus_eflags);
     }
 
     IR2_OPND temp0 = ra_alloc_itemp();
@@ -1676,8 +1717,7 @@ static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
         la_and(fpus_eflags, fpus_eflags, temp1);
         la_x86mtflag(fpus_eflags, 0x3f);
     } else {
-        la_st_h(fpus_eflags, env_ir2_opnd,
-                                lsenv_offset_of_status_word(lsenv));
+        store_x87_status(fpus_eflags);
     }
 
     /* Condition-code temporaries are dead before merging exception status. */
@@ -1835,14 +1875,12 @@ static bool translate_fdecstp_softfpu(IR1_INST *pir1)
 
         /* increments the top-of-stack pointer */
         IR2_OPND value_status = ra_alloc_itemp();
-        la_ld_h(value_status, env_ir2_opnd,
-                          lsenv_offset_of_status_word(lsenv)); /* status_word */
+        load_x87_status(value_status); /* status_word */
 
         /* set C3 C2 C1 C0 flag to 0 */
         la_bstrins_d(value_status, zero_ir2_opnd, 10, 8);
         la_bstrins_d(value_status, zero_ir2_opnd, 14, 14);
-        la_st_h(value_status, env_ir2_opnd,
-                          lsenv_offset_of_status_word(lsenv)); /* status_word */
+        store_x87_status(value_status); /* status_word */
     } else {
         /* optimize */
         gen_softfpu_helper1((ADDR)helper_fdecstp);
@@ -1990,77 +2028,22 @@ static bool translate_fdivrp_softfpu(IR1_INST *pir1)
 static bool translate_ffree_softfpu(IR1_INST *pir1)
 {
     if (option_softfpu == 2) {
-        IR2_OPND fpu_tag = ra_alloc_itemp();
-        IR2_OPND top_opnd = ra_alloc_itemp();
-        IR2_OPND temp1 = ra_alloc_itemp();
-        IR2_OPND temp2 = ra_alloc_itemp();
-        IR1_OPND *sti_reg = ir1_get_opnd(pir1, 0);
+        IR2_OPND top = ra_alloc_itemp();
+        IR2_OPND empty = ra_alloc_itemp();
+        int stn = ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0));
 
-        /* get TOP */
         if (option_stack) {
-            la_x86mftop(top_opnd);
+            la_x86mftop(top);
         } else {
-            la_ld_wu(top_opnd, env_ir2_opnd, lsenv_offset_of_top(lsenv));
+            la_ld_wu(top, env_ir2_opnd, lsenv_offset_of_top(lsenv));
         }
-
-        /* get fpu tag word */
-        int tag_offset = lsenv_offset_of_tag_word(lsenv);
-        lsassert(tag_offset <= 0x7ff);
-        la_ld_d(fpu_tag, env_ir2_opnd, tag_offset);
-
-        li_d(temp1, (uint64)(0xffULL));
-        li_d(temp2, (uint64)(0x1ULL));
-        la_slli_d(top_opnd, top_opnd, 3);
-
-        switch (sti_reg->reg) {
-            case dt_X86_REG_ST0: {
-                break;
-            }
-            case dt_X86_REG_ST1: {
-                la_addi_d(top_opnd, top_opnd, 8);
-                break;
-            }
-            case dt_X86_REG_ST2: {
-                la_addi_d(top_opnd, top_opnd, 16);
-                break;
-            }
-            case dt_X86_REG_ST3: {
-                la_addi_d(top_opnd, top_opnd, 24);
-                break;
-            }
-            case dt_X86_REG_ST4: {
-                la_addi_d(top_opnd, top_opnd, 32);
-                break;
-            }
-            case dt_X86_REG_ST5: {
-                la_addi_d(top_opnd, top_opnd, 40);
-                break;
-            }
-            case dt_X86_REG_ST6: {
-                la_addi_d(top_opnd, top_opnd, 48);
-                break;
-            }
-            case dt_X86_REG_ST7: {
-                la_addi_d(top_opnd, top_opnd, 56);
-                break;
-            }
-            default: {
-                lsassertm(0, "invalid operand of FXAM\n");
-                break;
-            }
-        }
-
-        la_sll_d(temp1, temp1, top_opnd);
-        la_sll_d(temp2, temp2, top_opnd);
-        la_nor(temp1, zero_ir2_opnd, temp1);
-        la_and(fpu_tag, fpu_tag, temp1);
-        la_or(fpu_tag, fpu_tag, temp2);
-        la_st_d(fpu_tag, env_ir2_opnd, tag_offset);
-
-        ra_free_temp(fpu_tag);
-        ra_free_temp(top_opnd);
-        ra_free_temp(temp1);
-        ra_free_temp(temp2);
+        la_addi_d(top, top, stn);
+        la_andi(top, top, 7);
+        la_add_d(top, env_ir2_opnd, top);
+        li_d(empty, 1);
+        la_st_b(empty, top, lsenv_offset_of_tag_word(lsenv));
+        ra_free_temp(empty);
+        ra_free_temp(top);
 
     } else {
         IR1_OPND *opnd0 = ir1_get_opnd(pir1, 0);
@@ -2368,14 +2351,12 @@ static bool translate_fincstp_softfpu(IR1_INST *pir1)
 
         /* increments the top-of-stack pointer */
         IR2_OPND value_status = ra_alloc_itemp();
-        la_ld_h(value_status, env_ir2_opnd,
-                          lsenv_offset_of_status_word(lsenv)); /* status_word */
+        load_x87_status(value_status); /* status_word */
 
         /* set C3 C2 C1 C0 flag to 0 */
         la_bstrins_d(value_status, zero_ir2_opnd, 10, 8);
         la_bstrins_d(value_status, zero_ir2_opnd, 14, 14);
-        la_st_h(value_status, env_ir2_opnd,
-                          lsenv_offset_of_status_word(lsenv)); /* status_word */
+        store_x87_status(value_status); /* status_word */
     } else {
         /* optimize */
         gen_softfpu_helper1((ADDR)helper_fincstp);
@@ -2765,15 +2746,15 @@ static void record_load_denormal(IR2_OPND source, int bits)
     la_bne(temp, zero_ir2_opnd, done);
     la_bstrpick_d(temp, raw, bits == 32 ? 22 : 51, 0);
     la_beq(temp, zero_ir2_opnd, done);
-    la_ld_hu(sw, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+    load_x87_status(sw);
     la_ori(sw, sw, 1 << X87_SR_OFF_DE);
-    la_ld_hu(temp, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
+    load_x87_control(temp);
     la_andi(temp, temp, 1 << X87_SR_OFF_DE);
     la_bne(temp, zero_ir2_opnd, masked);
     li_d(temp, (1 << 7) | (1 << 15));
     la_or(sw, sw, temp);
     la_label(masked);
-    la_st_h(sw, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+    store_x87_status(sw);
     la_label(done);
     ra_free_temp(sw);
     ra_free_temp(temp);
@@ -3007,7 +2988,7 @@ static bool translate_fldenv_softfpu(IR1_INST *pir1)
         la_or(sw_opnd, sw_opnd, itemp);
 
         la_label(label_exit);
-        la_st_h(sw_opnd, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+        store_x87_status(sw_opnd);
         ra_free_temp(cw_opnd);
         if (option_float80) {
             update_fcsr_by_sw(sw_opnd);
@@ -3060,7 +3041,7 @@ static bool translate_fldl2e_softfpu(IR1_INST *pir1)
         la_fpu_push();
         li_wu(itemp, 0x3fff);
         la_movgr2fr_d(ftemp, itemp);
-        la_ld_hu(cw_opnd, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
+        load_x87_control(cw_opnd);
         la_bstrpick_d(cw_opnd, cw_opnd, 10, 10);
 
         la_beq(cw_opnd, zero_ir2_opnd, label_default);
@@ -3107,7 +3088,7 @@ static bool translate_fldl2t_softfpu(IR1_INST *pir1)
         la_fpu_push();
         li_wu(itemp, 0x4000);
         la_movgr2fr_d(ftemp, itemp);
-        la_ld_hu(cw_opnd, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
+        load_x87_control(cw_opnd);
         la_bstrpick_d(cw_opnd, cw_opnd, 11, 11);
 
         la_beq(cw_opnd, zero_ir2_opnd, label_default);
@@ -3153,7 +3134,7 @@ static bool translate_fldlg2_softfpu(IR1_INST *pir1)
         la_fpu_push();
         li_wu(itemp, 0x3ffd);
         la_movgr2fr_d(ftemp, itemp);
-        la_ld_hu(cw_opnd, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
+        load_x87_control(cw_opnd);
         la_bstrpick_d(cw_opnd, cw_opnd, 10, 10);
 
         la_beq(cw_opnd, zero_ir2_opnd, label_default);
@@ -3200,7 +3181,7 @@ static bool translate_fldln2_softfpu(IR1_INST *pir1)
         la_fpu_push();
         li_wu(itemp, 0x3ffe);
         la_movgr2fr_d(ftemp, itemp);
-        la_ld_hu(cw_opnd, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
+        load_x87_control(cw_opnd);
         la_bstrpick_d(cw_opnd, cw_opnd, 10, 10);
 
         la_beq(cw_opnd, zero_ir2_opnd, label_default);
@@ -3247,7 +3228,7 @@ static bool translate_fldpi_softfpu(IR1_INST *pir1)
         la_fpu_push();
         li_wu(itemp, 0x4000);
         la_movgr2fr_d(ftemp, itemp);
-        la_ld_hu(cw_opnd, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
+        load_x87_control(cw_opnd);
         la_bstrpick_d(cw_opnd, cw_opnd, 10, 10);
 
         la_beq(cw_opnd, zero_ir2_opnd, label_default);
@@ -3380,10 +3361,10 @@ static bool translate_fnclex_softfpu(IR1_INST *pir1)
     if (option_softfpu == 2) {
         IR2_OPND sw_value = ra_alloc_itemp();
 
-        la_ld_hu(sw_value, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+        load_x87_status(sw_value);
         la_bstrpick_d(sw_value, sw_value, 14, 8);
         la_slli_d(sw_value, sw_value, 8);
-        la_st_h(sw_value, env_ir2_opnd, lsenv_offset_of_status_word(lsenv));
+        store_x87_status(sw_value);
 
         if (option_float80) {
             IR2_OPND fcsr = ra_alloc_itemp();
