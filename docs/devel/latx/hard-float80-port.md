@@ -50,11 +50,14 @@ register mapping. Push/pop still store the affected valid/empty tag byte;
 FFREE likewise writes just its selected byte instead of reading and rewriting
 all eight tags.
 
-The existing unmasked-D decision is preserved. D describes a denormal input,
-not stack depth; invalid operations, divide by zero, overflow, underflow and
-precision are distinct exceptions. This optimization is not a claim that all
-unmasked exceptions, stack faults, signals or save/restore paths implement full
-x87 architectural behavior.
+The inline and helper pop routines update TOP and the empty tag without
+checking exception flags, matching the original port's pop policy. The later
+D-only suppression of pop has been removed to avoid testing control/status on
+every pop. Denormal detection, status flags and arithmetic helper selection
+remain in place. Unmasked D no longer preserves TOP for instructions that pop;
+the native-x86 expectations in the denormal regression tests remain unchanged
+and expose this limitation. Full unmasked-exception behavior, stack faults,
+signals and save/restore remain incomplete.
 
 `test-x87-state-cache-{x86_64,i386}` covers consecutive arithmetic, each of the
 six sticky exception flags, comparisons, rounding-control changes, helper

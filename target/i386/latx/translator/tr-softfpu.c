@@ -313,18 +313,6 @@ static void la_fpu_pop(void)
     IR2_OPND top_opnd = ra_alloc_itemp();
     IR2_OPND temp = ra_alloc_itemp();
 
-    IR2_OPND done = ra_alloc_label();
-    if (option_float80) {
-        IR2_OPND masked = ra_alloc_label();
-        load_x87_control(temp);
-        la_andi(temp, temp, 1 << X87_SR_OFF_DE);
-        la_bne(temp, zero_ir2_opnd, masked);
-        load_x87_status(temp);
-        la_andi(temp, temp, 1 << X87_SR_OFF_DE);
-        la_bne(temp, zero_ir2_opnd, done);
-        la_label(masked);
-    }
-
     if (option_stack) {
         la_x86mftop(top_opnd);
         la_x86inctop();
@@ -340,7 +328,6 @@ static void la_fpu_pop(void)
     li_d(temp, 1);
     la_st_b(temp, top_opnd, lsenv_offset_of_tag_word(lsenv));
 
-    la_label(done);
     ra_free_temp(temp);
     ra_free_temp(top_opnd);
 }
