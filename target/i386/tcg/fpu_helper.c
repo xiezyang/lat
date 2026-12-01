@@ -117,9 +117,6 @@ static inline void fpush(CPUX86State *env)
 
 static inline void fpop(CPUX86State *env)
 {
-    if ((env->fpus & FPUS_DE) && !(env->fpuc & FPUS_DE)) {
-        return;
-    }
     env->fptags[env->fpstt] = 1; /* invalidate stack entry */
     env->fpstt = (env->fpstt + 1) & 7;
 }
