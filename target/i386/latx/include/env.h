@@ -72,6 +72,9 @@ typedef struct TRANSLATION_DATA {
 
     bool softfpu_region_active;
 
+    /* SCR2/SCR3 hold write-through SW/CW copies during inline hardware x87 runs. */
+    bool softfpu_stack_state_cached;
+
     /* Read-only AES table address retained across consecutive AES rounds. */
     int aes_table_reg;
     uint8_t aes_table_kind;
