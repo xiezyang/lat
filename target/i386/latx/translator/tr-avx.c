@@ -13,6 +13,30 @@
 #include "pclmul.h"
 
 #ifdef CONFIG_LATX_AVX_OPT
+/* The 6600 instruction uses its destination as the first source. */
+static void translate_avx_6600_scalar(
+    IR1_INST *pir1, IR2_INST *(*emit)(IR2_OPND, IR2_OPND))
+{
+    IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
+    IR2_OPND src1 = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
+    IR2_OPND src2 = load_freg128_from_ir1(ir1_get_opnd(pir1, 2));
+
+    if (ir2_opnd_cmp(&dest, &src1)) {
+        emit(dest, src2);
+    } else {
+        /* Do not overwrite an aliased src2 or commit dest before arithmetic. */
+        IR2_OPND result = ra_alloc_ftemp();
+
+        la_vori_b(result, src1, 0);
+        emit(result, src2);
+        la_xvori_b(dest, result, 0);
+        ra_free_temp(result);
+    }
+    /* The arithmetic itself zeros [255:128], independently of LSX. */
+    cancel_pending_ymmh_zero(dest);
+    ra_free_temp_auto(src2);
+}
+
 bool translate_vaddpd(IR1_INST * pir1) {
     prepare_sse_rounding_mode();
     if (!option_enable_lasx) {
@@ -76,6 +100,10 @@ bool translate_vaddsd(IR1_INST * pir1) {
     if (!option_enable_lasx) {
         return translate_vaddsd_lsx(pir1);
     }
+    if (option_128cal & 0x1) {
+        translate_avx_6600_scalar(pir1, la_x86fadd_sd);
+        return true;
+    }
 
     lsassert(ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0)) &&
         ir1_opnd_is_xmm(ir1_get_opnd(pir1, 1)));
@@ -99,6 +127,10 @@ bool translate_vaddss(IR1_INST * pir1) {
     prepare_sse_rounding_mode();
     if (!option_enable_lasx) {
         return translate_vaddss_lsx(pir1);
+    }
+    if (option_128cal & 0x2) {
+        translate_avx_6600_scalar(pir1, la_x86fadd_ss);
+        return true;
     }
 
     lsassert(ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0)) &&
@@ -181,6 +213,10 @@ bool translate_vsubsd(IR1_INST * pir1) {
     if (!option_enable_lasx) {
         return translate_vsubsd_lsx(pir1);
     }
+    if (option_128cal & 0x4) {
+        translate_avx_6600_scalar(pir1, la_x86fsub_sd);
+        return true;
+    }
 
     IR1_OPND * opnd0 = ir1_get_opnd(pir1, 0);
     IR1_OPND * opnd1 = ir1_get_opnd(pir1, 1);
@@ -206,6 +242,10 @@ bool translate_vsubss(IR1_INST * pir1) {
     prepare_sse_rounding_mode();
     if (!option_enable_lasx) {
         return translate_vsubss_lsx(pir1);
+    }
+    if (option_128cal & 0x8) {
+        translate_avx_6600_scalar(pir1, la_x86fsub_ss);
+        return true;
     }
 
     lsassert(ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0)) &&
@@ -288,6 +328,10 @@ bool translate_vmulsd(IR1_INST * pir1) {
     if (!option_enable_lasx) {
         return translate_vmulsd_lsx(pir1);
     }
+    if (option_128cal & 0x10) {
+        translate_avx_6600_scalar(pir1, la_x86fmul_sd);
+        return true;
+    }
     lsassert(ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0)) &&
         ir1_opnd_is_xmm(ir1_get_opnd(pir1, 1)));
     IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
@@ -310,6 +354,10 @@ bool translate_vmulss(IR1_INST * pir1) {
     prepare_sse_rounding_mode();
     if (!option_enable_lasx) {
         return translate_vmulss_lsx(pir1);
+    }
+    if (option_128cal & 0x20) {
+        translate_avx_6600_scalar(pir1, la_x86fmul_ss);
+        return true;
     }
 
     lsassert(ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0)) &&

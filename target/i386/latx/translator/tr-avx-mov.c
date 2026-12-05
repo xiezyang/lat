@@ -297,6 +297,19 @@ bool translate_vmovsd(IR1_INST *pir1)
     return true;
 }
 #endif
+/* On 6600, FLD writes the payload and zeros every bit above it. */
+static bool translate_vmov_scalar_6600_load(IR1_OPND *dest, IR1_OPND *src)
+{
+    if (option_fld_clear && ir1_opnd_is_xmm(dest) && ir1_opnd_is_mem(src)) {
+        IR2_OPND reg = ra_alloc_xmm(ir1_opnd_base_reg_num(dest));
+
+        load_freg_from_ir1_2(reg, src, IS_INTEGER);
+        cancel_pending_ymmh_zero(reg);
+        return true;
+    }
+    return false;
+}
+
 bool translate_vmovss(IR1_INST *pir1)
 {
     if (!option_enable_lasx) {
@@ -304,6 +317,9 @@ bool translate_vmovss(IR1_INST *pir1)
     }
     IR1_OPND *opnd0 = ir1_get_opnd(pir1, 0);
     IR1_OPND *opnd1 = ir1_get_opnd(pir1, 1);
+    if (translate_vmov_scalar_6600_load(opnd0, opnd1)) {
+        return true;
+    }
     IR2_OPND src1 = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
     if (ir1_opnd_is_xmm(opnd0) && ir1_opnd_is_xmm(opnd1)) {
         IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
@@ -628,6 +644,9 @@ bool translate_vmovsd(IR1_INST * pir1) {
     }
     IR1_OPND * dest = ir1_get_opnd(pir1, 0);
     IR1_OPND * src = ir1_get_opnd(pir1, 1);
+    if (translate_vmov_scalar_6600_load(dest, src)) {
+        return true;
+    }
 
     if (ir1_opnd_is_xmm(dest) && ir1_opnd_is_xmm(src)) {
         IR1_OPND * src2 = ir1_get_opnd(pir1, 2);
