@@ -687,41 +687,50 @@ bool tr_opt_uimm12(IR1_INST *ir1)
 #endif
 }
 
-bool ir1_need_reserve_h128(IR1_INST *ir1)
+static bool needs_legacy_xmm_upper_save(IR1_INST *ir1)
 {
-    if (ir1_get_opnd_num(ir1) == 0)
+    /* VEX writes obey their own upper-half rules. */
+    if (ir1_get_opnd_num(ir1) == 0 || ir1->info->x86.opcode[0] == 0xc4 ||
+        ir1->info->x86.opcode[0] == 0xc5 ||
+        !ir1_opnd_is_xmm(ir1_get_opnd(ir1, 0))) {
         return false;
-    IR1_OPND *dest = ir1_get_opnd(ir1, 0);
-    if (ir1_opnd_is_xmm(dest) && ir1->info->x86.opcode[0] != 0xc4
-        && ir1->info->x86.opcode[0] != 0xc5) {
+    }
+
+    /* Helpers already save and reload all 256 bits of the guest registers;
+     * their C writeback touches only XMM. Do not keep an ftemp across a call.
+     * In particular, PCMPxSTRM writes the implicit XMM0 in the saved state.
+     */
+    switch (ir1_opcode(ir1)) {
+    case dt_X86_INS_PCMPESTRI:
+    case dt_X86_INS_PCMPESTRM:
+    case dt_X86_INS_PCMPISTRI:
+    case dt_X86_INS_PCMPISTRM:
+    case dt_X86_INS_SHA1MSG1:
+    case dt_X86_INS_SHA1MSG2:
+    case dt_X86_INS_SHA1NEXTE:
+    case dt_X86_INS_SHA1RNDS4:
+    case dt_X86_INS_SHA256MSG1:
+    case dt_X86_INS_SHA256MSG2:
+    case dt_X86_INS_SHA256RNDS2:
+        return false;
+    case dt_X86_INS_AESDEC:
+    case dt_X86_INS_AESDECLAST:
+    case dt_X86_INS_AESIMC:
+    case dt_X86_INS_AESKEYGENASSIST:
+        return option_vpaes;
+    default:
         return true;
     }
-    return false;
 }
 
-IR2_OPND save_h128_of_ymm(IR1_INST *ir1)
+static IR2_OPND save_legacy_xmm_upper(IR2_OPND reg)
 {
-    lsassert(ir1_opnd_is_xmm(ir1_get_opnd(ir1, 0)));
-
-    IR1_OPND *dest = ir1_get_opnd(ir1, 0);
     IR2_OPND temp = ra_alloc_ftemp();
-    IR2_OPND reg = ra_alloc_xmm(ir1_opnd_base_reg_num(dest));
 
-    if (option_lsx_auto_clear) {
-        flush_pending_ymmh_zero(reg);
-    }
+    /* Preserve the guest's value, not stale hardware bits after a VEX write. */
+    flush_pending_ymmh_zero(reg);
     la_xvori_b(temp, reg, 0);
     return temp;
-}
-
-void restore_h128_of_ymm(IR1_INST *ir1, IR2_OPND temp)
-{
-    lsassert(ir1_opnd_is_xmm(ir1_get_opnd(ir1, 0)));
-    lsassert(temp._type != IR2_OPND_NONE);
-
-    IR2_OPND opnd2 = ra_alloc_xmm(ir1_opnd_base_reg_num(ir1_get_opnd(ir1, 0)));
-
-    la_xvpermi_q(opnd2, temp, 0x12);
 }
 
 static bool (*translate_functions[])(IR1_INST *) = {
@@ -2003,12 +2012,15 @@ bool ir1_translate(IR1_INST *ir1)
         }
     }
 
-    /*sse instructions need to reserve h128 bit of ymm\
-        if support avx instructions*/
+    /* Legacy SSE writes XMM only, even when its host instructions clobber
+     * the rest of the physical vector register. On LSX-only hosts that
+     * guest state is held separately, so no merge is needed.
+     */
+    IR2_OPND legacy_dest = ir2_opnd_new_none();
     IR2_OPND temp = ir2_opnd_new_none();
-    if ((option_lative || option_lsx_auto_clear) && option_enable_lasx &&
-        ir1_need_reserve_h128(ir1)) {
-        temp = save_h128_of_ymm(ir1);
+    if (option_enable_lasx && needs_legacy_xmm_upper_save(ir1)) {
+        legacy_dest = ra_alloc_xmm(ir1_opnd_base_reg_num(ir1_get_opnd(ir1, 0)));
+        temp = save_legacy_xmm_upper(legacy_dest);
     }
 
     // MOVSD means movsd(movs) or movsd(sse2) , diff opcode
@@ -2046,10 +2058,9 @@ bool ir1_translate(IR1_INST *ir1)
         }
     }
 
-    /*restore h128 bit of ymm after translating sse instructions*/
-    if ((option_lative || option_lsx_auto_clear) && option_enable_lasx &&
-        temp._type != IR2_OPND_NONE) {
-        restore_h128_of_ymm(ir1, temp);
+    if (temp._type != IR2_OPND_NONE) {
+        la_xvpermi_q(legacy_dest, temp, XVPERMI_Q_4_0(1, 2));
+        ra_free_temp(temp);
     }
 
     /*

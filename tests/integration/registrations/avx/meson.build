@@ -269,6 +269,14 @@ if 'CONFIG_LATX_AVX_OPT' in config_host
         'env': {'LATX_SOFTFPU': '0', 'LATX_SOFTFPU_FAST': '0'},
         'timeout': 120,
       }]
+      latx_integration_tests += [{
+        'name': 'test-sse-ymmh-preserve-' + arch,
+        'runner': find_program('../../test-avx-regressions.py'),
+        'args': [emulators['latx-' + arch], '--guest-bits', bits,
+                 files('../../sse-ymmh-preserve.asm')],
+        'env': {'LATX_SOFTFPU': '0', 'LATX_SOFTFPU_FAST': '0'},
+        'timeout': 120,
+      }]
     endif
   endforeach
 endif
