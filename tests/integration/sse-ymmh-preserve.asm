@@ -95,6 +95,60 @@ next_tb:
     CHECK 0, zero, 1
     CHECK 1, initial, 0
 
+    ; Exercise translations with several intermediate writes to one result.
+    mov ebx, 6
+    vmovdqu ymm0, [initial]
+    pslld xmm0, 1
+    CHECK 0, add_d, 0
+    vmovdqu ymm0, [initial]
+    pslld xmm0, [shift_one]
+    CHECK 0, add_d, 0
+    vmovdqu ymm0, [pack_words]
+    packsswb xmm0, [pack_words]
+    CHECK 0, packed_bytes, 0
+    vmovdqu ymm0, [pack_words]
+    packsswb xmm0, xmm0
+    CHECK 0, packed_bytes, 0
+    vmovdqu ymm0, [pack_words]
+    pshufhw xmm0, xmm0, 0x1b
+    CHECK 0, shuffled_high, 0
+    vmovdqu ymm0, [initial]
+    pshuflw xmm0, [pack_words], 0x1b
+    CHECK 0, shuffled_low, 0
+    vmovdqu ymm0, [initial]
+    shufps xmm0, [blend_src], 0x1b
+    CHECK 0, shuffled_ps, 0
+    vmovdqu ymm0, [initial]
+    shufpd xmm0, [blend_src], 1
+    CHECK 0, shuffled_pd, 0
+    vmovdqu ymm0, [initial]
+    unpcklpd xmm0, [blend_src]
+    CHECK 0, unpacked_lpd, 0
+    vmovdqu ymm0, [initial]
+    unpckhpd xmm0, [blend_src]
+    CHECK 0, unpacked_hpd, 0
+    vmovdqu ymm0, [initial]
+    mov eax, 17
+    pinsrd xmm0, eax, 3
+    CHECK 0, inserted_d, 0
+
+    ; Read-only SSE must leave both halves intact. UCOMISD sets ZF here.
+    mov ebx, 7
+    vmovdqu ymm0, [double]
+    ucomisd xmm0, [double]
+    jne fail
+    CHECK 0, double, 0
+
+    ; Test narrow loads and packed conversion after a pending AVX zero.
+    mov ebx, 8
+    vmovdqu ymm0, [initial]
+    vmovdqa xmm0, xmm0
+    movsd xmm0, [double]
+    CHECK 0, movsd_result, 1
+    vmovdqu ymm0, [cvt_ps_full]
+    cvtps2dq xmm0, xmm0
+    CHECK 0, initial, 0
+
     mov ebx, 4
     vmovdqu ymm0, [initial]
     vmovdqu ymm1, [initial]
@@ -119,6 +173,27 @@ next_tb:
     aesimc xmm0, [zero]
     CHECK 0, zero, 0
     CHECK 2, initial, 0
+    movaps xmm0, [zero]
+    aesenc xmm0, [zero]
+    CHECK 0, aesenc_zero, 0
+    movaps xmm0, [zero]
+    aesenclast xmm0, xmm0
+    CHECK 0, aesenc_zero, 0
+    movaps xmm0, [zero]
+    aesdec xmm0, [zero]
+    CHECK 0, aesdec_zero, 0
+
+    mov ebx, 9
+    vmovdqu ymm0, [initial]
+    blendps xmm0, [blend_src], 0xf
+    CHECK 0, blend_src, 0
+    blendpd xmm0, [initial], 0x2
+    CHECK 0, blend_d, 0
+    vmovdqu ymm0, [pack_words]
+    pblendw xmm0, [blend_words], 0xff
+    CHECK 0, blend_words, 0
+    pblendw xmm0, [pack_words], 0x3f
+    CHECK 0, blend_w, 0
 
     xor ebx, ebx
 fail:
@@ -150,7 +225,26 @@ mul_sd: dq 4.0, 0x1122334455667788
 sub_sd: dq 0, 0x1122334455667788
 add_d: dd 2, 4, 6, 8
 cvt_ps: dd 1.0, 2.0, 3.0, 4.0
+cvt_ps_full: dd 1.0, 2.0, 3.0, 4.0, HIGH
 align 16
+shift_one: dq 1, 0
+pack_words: dw 1, 2, 3, 4, 5, 6, 7, 8
+            dd HIGH
+packed_bytes: db 1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, 8
+shuffled_high: dw 1, 2, 3, 4, 8, 7, 6, 5
+shuffled_low: dw 4, 3, 2, 1, 5, 6, 7, 8
+inserted_d: dd 1, 2, 3, 17
+align 16
+aesenc_zero: times 16 db 0x63
+aesdec_zero: times 16 db 0x52
+blend_src: dd 5, 6, 7, 8
+shuffled_ps: dd 4, 3, 6, 5
+shuffled_pd: dd 3, 4, 5, 6
+unpacked_lpd: dd 1, 2, 5, 6
+unpacked_hpd: dd 3, 4, 7, 8
+blend_d: dd 5, 6, 3, 4
+blend_words: dw 9, 10, 11, 12, 13, 14, 15, 16
+blend_w: dw 1, 2, 3, 4, 5, 6, 15, 16
 letters: times 16 db 'a'
 
 section .bss align=32

@@ -687,52 +687,6 @@ bool tr_opt_uimm12(IR1_INST *ir1)
 #endif
 }
 
-static bool needs_legacy_xmm_upper_save(IR1_INST *ir1)
-{
-    /* VEX writes obey their own upper-half rules. */
-    if (ir1_get_opnd_num(ir1) == 0 || ir1->info->x86.opcode[0] == 0xc4 ||
-        ir1->info->x86.opcode[0] == 0xc5 ||
-        !ir1_opnd_is_xmm(ir1_get_opnd(ir1, 0))) {
-        return false;
-    }
-
-    /* Helpers already save and reload all 256 bits of the guest registers;
-     * their C writeback touches only XMM. Do not keep an ftemp across a call.
-     * In particular, PCMPxSTRM writes the implicit XMM0 in the saved state.
-     */
-    switch (ir1_opcode(ir1)) {
-    case dt_X86_INS_PCMPESTRI:
-    case dt_X86_INS_PCMPESTRM:
-    case dt_X86_INS_PCMPISTRI:
-    case dt_X86_INS_PCMPISTRM:
-    case dt_X86_INS_SHA1MSG1:
-    case dt_X86_INS_SHA1MSG2:
-    case dt_X86_INS_SHA1NEXTE:
-    case dt_X86_INS_SHA1RNDS4:
-    case dt_X86_INS_SHA256MSG1:
-    case dt_X86_INS_SHA256MSG2:
-    case dt_X86_INS_SHA256RNDS2:
-        return false;
-    case dt_X86_INS_AESDEC:
-    case dt_X86_INS_AESDECLAST:
-    case dt_X86_INS_AESIMC:
-    case dt_X86_INS_AESKEYGENASSIST:
-        return option_vpaes;
-    default:
-        return true;
-    }
-}
-
-static IR2_OPND save_legacy_xmm_upper(IR2_OPND reg)
-{
-    IR2_OPND temp = ra_alloc_ftemp();
-
-    /* Preserve the guest's value, not stale hardware bits after a VEX write. */
-    flush_pending_ymmh_zero(reg);
-    la_xvori_b(temp, reg, 0);
-    return temp;
-}
-
 static bool (*translate_functions[])(IR1_INST *) = {
     TRANS_FUNC_GEN(INVALID, invalid),
 
@@ -2012,17 +1966,6 @@ bool ir1_translate(IR1_INST *ir1)
         }
     }
 
-    /* Legacy SSE writes XMM only, even when its host instructions clobber
-     * the rest of the physical vector register. On LSX-only hosts that
-     * guest state is held separately, so no merge is needed.
-     */
-    IR2_OPND legacy_dest = ir2_opnd_new_none();
-    IR2_OPND temp = ir2_opnd_new_none();
-    if (option_enable_lasx && needs_legacy_xmm_upper_save(ir1)) {
-        legacy_dest = ra_alloc_xmm(ir1_opnd_base_reg_num(ir1_get_opnd(ir1, 0)));
-        temp = save_legacy_xmm_upper(legacy_dest);
-    }
-
     // MOVSD means movsd(movs) or movsd(sse2) , diff opcode
     if (ir1_opcode(ir1) == dt_X86_INS_MOVSD) {
         if (ir1->info->x86.opcode[0] == 0xa5) {
@@ -2056,11 +1999,6 @@ bool ir1_translate(IR1_INST *ir1)
         } else {
             translation_success = translate_functions[tr_func_idx](ir1); /* TODO */
         }
-    }
-
-    if (temp._type != IR2_OPND_NONE) {
-        la_xvpermi_q(legacy_dest, temp, XVPERMI_Q_4_0(1, 2));
-        ra_free_temp(temp);
     }
 
     /*

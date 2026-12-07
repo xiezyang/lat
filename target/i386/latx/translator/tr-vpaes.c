@@ -487,7 +487,11 @@ static bool translate_aes_round(IR1_INST *pir1, int enc, int last)
     IR2_OPND round_key = load_round_key(opnd1, key_aliases_dst, lasx);
     vpaes_spill_low_fprs();
     if (lasx) {
-        emit_aes_round_lasx(dst, round_key, enc, last);
+        IR2_OPND result = ra_alloc_ftemp();
+        la_vori_b(result, dst, 0);
+        emit_aes_round_lasx(result, round_key, enc, last);
+        la_xvpermi_q(dst, result, XVPERMI_Q_4_0(3, 0));
+        ra_free_temp(result);
     } else {
         emit_aes_round_lsx(dst, round_key, enc, last);
     }
@@ -546,8 +550,11 @@ bool latx_translate_aesimc_vpaes(IR1_INST *pir1)
     int d = ir1_opnd_base_reg_num(opnd0);
     IR2_OPND dst = ra_alloc_xmm(d);
     IR2_OPND src = load_freg128_from_ir1(opnd1);
-    if (dst._reg_num != src._reg_num) {
-        la_vor_v(dst, src, src);
+    bool keep_upper = option_enable_lasx &&
+                      ir1_opcode(pir1) == dt_X86_INS_AESIMC;
+    IR2_OPND result = keep_upper ? ra_alloc_ftemp() : dst;
+    if (result._reg_num != src._reg_num) {
+        la_vor_v(result, src, src);
     }
     IR2_OPND d0 = ra_alloc_ftemp();
     IR2_OPND d1 = ra_alloc_ftemp();
@@ -555,9 +562,13 @@ bool latx_translate_aesimc_vpaes(IR1_INST *pir1)
     IR2_OPND v0 = ra_alloc_ftemp();
     vpaes_spill_low_fprs();
     vpaes_load_tables_lsx(VPAES_TABLE_DEC, 7, 2);
-    vpaes_invmixcolumns_xtime_lsx(dst, vreg(VPAES_T0), vreg(VPAES_T1),
+    vpaes_invmixcolumns_xtime_lsx(result, vreg(VPAES_T0), vreg(VPAES_T1),
                                   d0, d1, d2, v0);
     vpaes_restore_low_fprs();
+    if (keep_upper) {
+        la_xvpermi_q(dst, result, XVPERMI_Q_4_0(3, 0));
+        ra_free_temp(result);
+    }
     ra_free_temp(v0);
     ra_free_temp(d2);
     ra_free_temp(d1);
@@ -588,8 +599,11 @@ bool latx_translate_aeskeygenassist_vpaes(IR1_INST *pir1)
     uint8 imm = ir1_opnd_uimm(opnd2);
     IR2_OPND dst = ra_alloc_xmm(d);
     IR2_OPND src = load_freg128_from_ir1(opnd1);
-    if (dst._reg_num != src._reg_num) {
-        la_vor_v(dst, src, src);
+    bool keep_upper = option_enable_lasx &&
+                      ir1_opcode(pir1) == dt_X86_INS_AESKEYGENASSIST;
+    IR2_OPND result = keep_upper ? ra_alloc_ftemp() : dst;
+    if (result._reg_num != src._reg_num) {
+        la_vor_v(result, src, src);
     }
     IR2_OPND zero = ra_alloc_ftemp();
     IR2_OPND d0 = ra_alloc_ftemp();
@@ -599,8 +613,12 @@ bool latx_translate_aeskeygenassist_vpaes(IR1_INST *pir1)
     IR2_OPND v1 = ra_alloc_ftemp();
     vpaes_spill_low_fprs();
     vpaes_load_tables_lsx(VPAES_TABLE_KEYGEN, 0, 8);
-    vpaes_keygenassist_lsx(dst, zero, d0, d1, d2, v0, v1, imm);
+    vpaes_keygenassist_lsx(result, zero, d0, d1, d2, v0, v1, imm);
     vpaes_restore_low_fprs();
+    if (keep_upper) {
+        la_xvpermi_q(dst, result, XVPERMI_Q_4_0(3, 0));
+        ra_free_temp(result);
+    }
     ra_free_temp(v1);
     ra_free_temp(v0);
     ra_free_temp(d2);

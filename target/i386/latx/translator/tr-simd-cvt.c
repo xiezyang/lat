@@ -16,7 +16,12 @@ bool translate_cvtdq2pd(IR1_INST *pir1)
     lsassert(ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0)));
     IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
     IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
-    la_vffintl_d_w(dest, src);
+    IR2_OPND result = option_enable_lasx ? ra_alloc_ftemp() : dest;
+    la_vffintl_d_w(result, src);
+    if (option_enable_lasx) {
+        la_xvpermi_q(dest, result, XVPERMI_Q_4_0(3, 0));
+        ra_free_temp(result);
+    }
     return true;
 }
 
@@ -26,7 +31,12 @@ bool translate_cvtdq2ps(IR1_INST *pir1)
     IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
     IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
     prepare_sse_rounding_mode();
-    la_vffint_s_w(dest, src);
+    IR2_OPND result = option_enable_lasx ? ra_alloc_ftemp() : dest;
+    la_vffint_s_w(result, src);
+    if (option_enable_lasx) {
+        la_xvpermi_q(dest, result, XVPERMI_Q_4_0(3, 0));
+        ra_free_temp(result);
+    }
     return true;
 }
 
@@ -73,7 +83,11 @@ static bool translate_cvttpx2dq_opt(IR1_INST *pir1)
         la_vldi(overflow, (0b10011 << 8) | 0x4f); //0x134f 2^31
         la_vfcmp_cond_s(comp_mask, overflow, src, 0xE); // get Nan mark 0xE=cULE
         la_vbitsel_v(temp_f, temp_f, sse_invalid, comp_mask);
-        la_vand_v(dest, temp_f, temp_f);
+        if (option_enable_lasx) {
+            la_xvpermi_q(dest, temp_f, XVPERMI_Q_4_0(3, 0));
+        } else {
+            la_vand_v(dest, temp_f, temp_f);
+        }
     } else if (ir1_opcode(pir1) == dt_X86_INS_CVTTPD2DQ) {
         IR2_OPND temp_i = ra_alloc_itemp();
         la_vftintrz_w_d(temp_f, src, src);
@@ -83,8 +97,14 @@ static bool translate_cvttpx2dq_opt(IR1_INST *pir1)
         la_vfcmp_cond_d(comp_mask, overflow, src, 0xE); // get Nan mark 0xE=cULE
         la_vshuf4i_w(comp_mask, comp_mask, 0x88);
         la_vbitsel_v(temp_f, temp_f, sse_invalid, comp_mask);
-        la_vand_v(dest, temp_f, temp_f);
-        la_vinsgr2vr_d(dest, zero_ir2_opnd, 1);
+        if (option_enable_lasx) {
+            la_xvpickve_d(temp_f, temp_f, 0);
+            la_xvpermi_q(dest, temp_f, XVPERMI_Q_4_0(3, 0));
+        } else {
+            la_vand_v(dest, temp_f, temp_f);
+            la_vinsgr2vr_d(dest, zero_ir2_opnd, 1);
+        }
+
     } else {
         lsassert(0);
     }
@@ -192,15 +212,20 @@ bool translate_cvttpx2dq(IR1_INST *pir1)
 
     /* calc result */
     IR2_OPND dest = load_freg128_from_ir1(opnd1);
-    la_vbitsel_v(dest, vtemp1, vtemp2, vtemps);
+    IR2_OPND result = option_enable_lasx ? ra_alloc_ftemp() : dest;
+    la_vbitsel_v(result, vtemp1, vtemp2, vtemps);
     if (op == dt_X86_INS_CVTTPD2DQ) {
         if (option_enable_lasx) {
-            la_xvpickve_d(dest, dest, 0);
+            la_xvpickve_d(result, result, 0);
         } else {
-            la_vinsgr2vr_d(dest, zero_ir2_opnd, 1);
+            la_vinsgr2vr_d(result, zero_ir2_opnd, 1);
         }
     }
 
+    if (option_enable_lasx) {
+        la_xvpermi_q(dest, result, XVPERMI_Q_4_0(3, 0));
+        ra_free_temp(result);
+    }
     ra_free_temp(vtemp1);
     ra_free_temp(vtemp2);
     ra_free_temp(vtemps);
@@ -255,8 +280,14 @@ static bool translate_cvtpd2dq_opt(IR1_INST *pir1)
     la_vshuf4i_w(comp_mask, comp_mask, 0x88);
     la_vbitsel_v(temp_f, temp_f, sse_invalid, comp_mask);
 
-    la_vand_v(dest, temp_f, temp_f);
-    la_vinsgr2vr_d(dest, zero_ir2_opnd, 1);
+    if (option_enable_lasx) {
+        la_xvpickve_d(temp_f, temp_f, 0);
+        la_xvpermi_q(dest, temp_f, XVPERMI_Q_4_0(3, 0));
+    } else {
+        la_vand_v(dest, temp_f, temp_f);
+        la_vinsgr2vr_d(dest, zero_ir2_opnd, 1);
+    }
+
 
     // IR2_OPND cun_mask = ra_alloc_ftemp();
     // IR2_OPND overflow_mask = ra_alloc_ftemp();
@@ -355,7 +386,8 @@ bool translate_cvtpd2dq(IR1_INST *pir1)
     IR2_OPND ftemp_final = ra_alloc_ftemp();
     la_vilvl_w(ftemp_final, ftemp_src2, ftemp_src1);
     if (option_enable_lasx) {
-        la_xvpickve_d(dest, ftemp_final, 0);
+        la_xvpickve_d(ftemp_final, ftemp_final, 0);
+        la_xvpermi_q(dest, ftemp_final, XVPERMI_Q_4_0(3, 0));
     } else {
         la_vandi_b(dest, dest, 0);
         la_vextrins_d(dest, ftemp_final, 0);
@@ -403,7 +435,11 @@ static bool translate_cvtps2dq_opt(IR1_INST *pir1)
     la_vldi(overflow, (0b10011 << 8) | 0x4f); //0x134f
     la_vfcmp_cond_s(comp_mask, overflow, src, 0xE); // get Nan mark 0xE=cULE
     la_vbitsel_v(temp_f, temp_f, sse_invalid, comp_mask);
-    la_vand_v(dest, temp_f, temp_f);
+    if (option_enable_lasx) {
+        la_xvpermi_q(dest, temp_f, XVPERMI_Q_4_0(3, 0));
+    } else {
+        la_vand_v(dest, temp_f, temp_f);
+    }
     return true;
 }
 
@@ -423,7 +459,8 @@ bool translate_cvtps2dq(IR1_INST *pir1)
     IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
     IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
 
-    la_vftint_w_s(dest, src);
+    IR2_OPND result = option_enable_lasx ? ra_alloc_ftemp() : dest;
+    la_vftint_w_s(result, src);
 
     /* check if INVALID bit in fcsr is set */
     la_movfcsr2gr(temp_fcsr, fcsr_ir2_opnd);
@@ -443,7 +480,7 @@ bool translate_cvtps2dq(IR1_INST *pir1)
     la_movfcsr2gr(temp_fcsr, fcsr_ir2_opnd);
     la_bstrpick_w(temp_fcsr, temp_fcsr, FCSR_OFF_CAUSE_V, FCSR_OFF_CAUSE_V);
     la_beqz(temp_fcsr, label_second_operand);
-    la_vinsgr2vr_w(dest, temp_int, 0);
+    la_vinsgr2vr_w(result, temp_int, 0);
 
     /* check the second single operand */
     la_label(label_second_operand);
@@ -453,7 +490,7 @@ bool translate_cvtps2dq(IR1_INST *pir1)
     la_movfcsr2gr(temp_fcsr, fcsr_ir2_opnd);
     la_bstrpick_w(temp_fcsr, temp_fcsr, FCSR_OFF_CAUSE_V, FCSR_OFF_CAUSE_V);
     la_beqz(temp_fcsr, label_third_operand);
-    la_vinsgr2vr_w(dest, temp_int, 1);
+    la_vinsgr2vr_w(result, temp_int, 1);
 
 
     /* check the third single operand */
@@ -464,7 +501,7 @@ bool translate_cvtps2dq(IR1_INST *pir1)
     la_movfcsr2gr(temp_fcsr, fcsr_ir2_opnd);
     la_bstrpick_w(temp_fcsr, temp_fcsr, FCSR_OFF_CAUSE_V, FCSR_OFF_CAUSE_V);
     la_beqz(temp_fcsr, label_fourth_operand);
-    la_vinsgr2vr_w(dest, temp_int, 2);
+    la_vinsgr2vr_w(result, temp_int, 2);
 
 
     /* check the fourth single operand */
@@ -475,9 +512,13 @@ bool translate_cvtps2dq(IR1_INST *pir1)
     la_movfcsr2gr(temp_fcsr, fcsr_ir2_opnd);
     la_bstrpick_w(temp_fcsr, temp_fcsr, FCSR_OFF_CAUSE_V, FCSR_OFF_CAUSE_V);
     la_beqz(temp_fcsr, label_over);
-    la_vinsgr2vr_w(dest, temp_int, 3);
+    la_vinsgr2vr_w(result, temp_int, 3);
 
     la_label(label_over);
+    if (option_enable_lasx) {
+        la_xvpermi_q(dest, result, XVPERMI_Q_4_0(3, 0));
+        ra_free_temp(result);
+    }
     ra_free_temp(temp_fcsr);
     ra_free_temp(temp_int);
     ra_free_temp(temp_operand_count);
@@ -744,10 +785,14 @@ bool translate_cvtpd2ps(IR1_INST *pir1)
     prepare_sse_rounding_mode();
     IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
     IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
-    la_vfcvt_s_d(dest, src, src);
     if (option_enable_lasx) {
-        la_xvpickve_d(dest, dest, 0);
+        IR2_OPND result = ra_alloc_ftemp();
+        la_vfcvt_s_d(result, src, src);
+        la_xvpickve_d(result, result, 0);
+        la_xvpermi_q(dest, result, XVPERMI_Q_4_0(3, 0));
+        ra_free_temp(result);
     } else {
+        la_vfcvt_s_d(dest, src, src);
         la_vinsgr2vr_d(dest, zero_ir2_opnd, 1);
     }
     return true;
@@ -765,7 +810,11 @@ bool translate_cvtpi2ps(IR1_INST *pir1)
 
     la_vreplve_d(temp, src, zero_ir2_opnd);
     la_vffint_s_w(temp, temp);
-    la_vextrins_d(dest, temp, VEXTRINS_IMM_4_0(0, 0));
+    if (option_enable_lasx) {
+        la_xvinsve0_d(dest, temp, 0);
+    } else {
+        la_vextrins_d(dest, temp, 0);
+    }
     set_fpu_rounding_mode(fcsr_opnd);
     return true;
 }
@@ -1038,7 +1087,7 @@ bool translate_cvtsd2ss(IR1_INST *pir1)
     IR2_OPND fcsr_opnd = set_fpu_fcsr_rounding_field_by_x86();
     IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
     IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
-    if (SHBR_ON_32(pir1)) {
+    if (!option_enable_lasx && SHBR_ON_32(pir1)) {
         la_fcvt_s_d(dest, src);
     } else {
         IR2_OPND temp = ra_alloc_ftemp();
@@ -1071,7 +1120,11 @@ bool translate_cvtsi2sd(IR1_INST *pir1)
     } else {
         la_ffint_d_w(temp_src, temp_src);
     }
-    la_vextrins_d(dest, temp_src, VEXTRINS_IMM_4_0(0, 0));
+    if (option_enable_lasx) {
+        la_xvinsve0_d(dest, temp_src, 0);
+    } else {
+        la_vextrins_d(dest, temp_src, 0);
+    }
     return true;
 }
 
@@ -1102,7 +1155,11 @@ bool translate_cvtsi2ss(IR1_INST *pir1)
     } else {
         la_ffint_s_w(temp_src, temp_src);
     }
-    la_vextrins_w(dest, temp_src, VEXTRINS_IMM_4_0(0, 0));
+    if (option_enable_lasx) {
+        la_xvinsve0_w(dest, temp_src, 0);
+    } else {
+        la_vextrins_w(dest, temp_src, 0);
+    }
     set_fpu_rounding_mode(fcsr_opnd);
     return true;
 }
@@ -1113,7 +1170,7 @@ bool translate_cvtss2sd(IR1_INST *pir1)
     IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
     IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
     bool restore_zero = SHBR_RESTORE_64(pir1);
-    if (SHBR_ON_64(pir1) || restore_zero) {
+    if (!option_enable_lasx && (SHBR_ON_64(pir1) || restore_zero)) {
         la_fcvt_d_s(dest, src);
         if (restore_zero) {
             clear_xmm_high64(dest);
