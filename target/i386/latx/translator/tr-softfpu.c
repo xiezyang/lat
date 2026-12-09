@@ -289,6 +289,11 @@ static void store_x87_status(IR2_OPND value)
 
 static void la_fpu_push(void)
 {
+    if (option_hard_float80) {
+        tr_fpu_push();
+        return;
+    }
+
     IR2_OPND top_opnd = ra_alloc_itemp();
 
     if (option_stack) {
@@ -310,6 +315,11 @@ static void la_fpu_push(void)
 
 static void la_fpu_pop(void)
 {
+    if (option_hard_float80) {
+        tr_fpu_pop();
+        return;
+    }
+
     IR2_OPND top_opnd = ra_alloc_itemp();
     IR2_OPND temp = ra_alloc_itemp();
 
@@ -6151,21 +6161,23 @@ static bool translate_fxam_softfpu(IR1_INST *pir1)
         la_ori(fpus, fpus, 0x200);
         la_label(not_set_c1);
 
-        /* empty is judged by FPU tag word */
-        int tag_offset = lsenv_offset_of_tag_word(lsenv);
-        lsassert(tag_offset <= 0x7ff);
-        la_ld_d(fpu_tag, env_ir2_opnd, tag_offset);
-
         if (option_stack) {
             la_x86mftop(top_opnd);
         } else {
             la_ld_wu(top_opnd, env_ir2_opnd, lsenv_offset_of_top(lsenv));
         }
-        li_d(temp1, (uint64)(0xffULL));
-        la_slli_d(top_opnd, top_opnd, 3);
-        la_srl_d(fpu_tag, fpu_tag, top_opnd);
-        la_and(fpu_tag, fpu_tag, temp1);
-        la_beq(fpu_tag, zero_ir2_opnd, label_next);
+        if (option_hard_float80 && !option_fputag) {
+            /* Same empty-stack approximation as the binary64 path. */
+            la_bne(top_opnd, zero_ir2_opnd, label_next);
+        } else {
+            int tag_offset = lsenv_offset_of_tag_word(lsenv);
+            lsassert(tag_offset <= 0x7ff);
+            la_ld_d(fpu_tag, env_ir2_opnd, tag_offset);
+            la_slli_d(top_opnd, top_opnd, 3);
+            la_srl_d(fpu_tag, fpu_tag, top_opnd);
+            la_andi(fpu_tag, fpu_tag, 0xff);
+            la_beq(fpu_tag, zero_ir2_opnd, label_next);
+        }
 
         li_wu(temp1, 0x4100UL);
         la_or(fpus, fpus, temp1);

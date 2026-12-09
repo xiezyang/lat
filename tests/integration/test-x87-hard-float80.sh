@@ -20,14 +20,17 @@ if ! command -v nasm >/dev/null 2>&1 || ! command -v ld.lld >/dev/null 2>&1; the
 fi
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT HUP INT TERM
-nasm -f "$format" "$source_file" -o "$workdir/guest.o"
-ld.lld -m "$emulation" -static "$workdir/guest.o" -o "$workdir/guest"
-
 # Do not set LATX_STACK: the new mode must select the hardware stack.
 set -- env -i HOME="$workdir" PATH="$PATH" LC_ALL=C LATX_AOT=0 LATX_KZT=0 \
     LATX_SOFTFPU=0 LATX_SOFTFPU_FAST=0 LATX_FLOAT80=0 LATX_HARD_FLOAT80=1
-timeout 30 "$@" "$emulator" "$workdir/guest"
-timeout 30 "$@" LATX_VPAES=1 "$emulator" "$workdir/guest"
+for fputag in 0 1; do
+    nasm -f "$format" -DTEST_FPUTAG="$fputag" "$source_file" \
+        -o "$workdir/guest.o"
+    ld.lld -m "$emulation" -static "$workdir/guest.o" -o "$workdir/guest"
+    timeout 30 "$@" LATX_FPUTAG="$fputag" "$emulator" "$workdir/guest"
+    timeout 30 "$@" LATX_FPUTAG="$fputag" LATX_VPAES=1 \
+        "$emulator" "$workdir/guest"
+done
 
 # Check the saved bytes and restore independently constructed stack images.
 for case_id in 0 1; do
@@ -35,7 +38,7 @@ for case_id in 0 1; do
         -o "$workdir/save-restore.o"
     ld.lld -m "$emulation" -static "$workdir/save-restore.o" \
         -o "$workdir/save-restore"
-    timeout 30 "$@" "$emulator" "$workdir/save-restore"
+    timeout 30 "$@" LATX_FPUTAG=1 "$emulator" "$workdir/save-restore"
 done
 
 # WAIT must raise SIGFPE only after the guest checked status and the result.
@@ -46,7 +49,7 @@ for case_id in 0 1 2 3 4 5; do
     ld.lld -m "$emulation" -static "$workdir/exceptions.o" \
         -o "$workdir/exceptions"
     rc=0
-    timeout 30 "$@" "$emulator" "$workdir/exceptions" \
+    timeout 30 "$@" LATX_FPUTAG=0 "$emulator" "$workdir/exceptions" \
         >"$workdir/exception.out" 2>"$workdir/exception.err" || rc=$?
     if [ "$rc" != 136 ] || [ "$(cat "$workdir/exception.out")" != P ]; then
         echo "FAILED: exception case $case_id, exit $rc" >&2

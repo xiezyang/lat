@@ -8723,6 +8723,13 @@ static void restore_extcontext(CPUX86State *env, ucontext_t *uc)
       env->fpregs[i].mmx.MMX_Q(0) =
           UC_GET_FPR(&extctx, reg_fpr_map[i], uint64_t);
     }
+    if (option_hard_float80 && UC_LBT(&extctx)) {
+        env->fpstt = UC_GET_FTOP(&extctx, uint32_t);
+        for (i = 0; i < 8; i++) {
+            env->fpregs[i].d.high =
+                UC_GET_LSX(&extctx, reg_fpr_map[i], 1, uint64_t);
+        }
+    }
 
     /* save sse */
     for (i = 0; i < nb_xmm_regs; i++) {
