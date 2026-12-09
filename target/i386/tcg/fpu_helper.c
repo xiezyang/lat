@@ -3542,7 +3542,7 @@ void cpu_x86_sync_latx_fpu_mode(CPUX86State *env)
      * Softfpu=1 already reloads MMX on every reentry, but must also avoid
      * canonicalizing a negative-NaN x87 stack on a subsequent signal.
      */
-    if (option_softfpu) {
+    if (latx_x87_extended_state()) {
         env->mode_fpu = LATX_FPU_MODE_RESTORED;
     } else {
         env->mode_fpu = !latx_x87_state_is_mmx(env);

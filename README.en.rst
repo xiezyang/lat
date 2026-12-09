@@ -101,6 +101,31 @@ Dynamically linked programs require a matching x86 runtime under
 ``/usr/gnemul``; see the `build, installation, and runtime Wiki guide`_.
 
 
+6600 Hardware x87 Float80 Mode
+==============================
+
+On 6600 systems with the experimental 80-bit floating-point and x87 stack
+instructions, opt in with:
+
+.. code-block:: bash
+
+    LATX_SOFTFPU=0 LATX_SOFTFPU_FAST=0 LATX_FLOAT80=0 \
+        LATX_HARD_FLOAT80=1 latx-i386 ./program
+
+Use ``latx-x86_64`` for 64-bit guests. ``-latx-hard-float80 1`` is equivalent
+to setting ``LATX_HARD_FLOAT80=1``. The mode is off by default and enables the
+hardware x87 stack without setting ``LATX_STACK``. It cannot be combined with
+the legacy softfpu, fast, or ``LATX_FLOAT80`` options. It disables AOT to
+avoid reusing translations generated in another mode.
+
+Numerical x87 instructions read and write the 6600 hardware stack. For
+complex instructions, the translator emits 80-bit arithmetic and integer
+instructions without passing operands through the CPU state. Explicit
+state save and restore, exception and signal handling still synchronize
+CPU state. Exception, status-bit, and rounding behavior need not match
+x87 software emulation.
+
+
 Build Dependencies
 ==================
 

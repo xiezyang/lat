@@ -68,18 +68,22 @@ class FloatOptionsTest(unittest.TestCase):
         header = (LATX / "include/latx-options.h").read_text()
         defines = "\n".join(re.findall(r"^#define LATX_SOFTFPU_FAST_.*$",
                                      header, re.M))
+        mode = "\n".join(function(header, name) for name in
+                         ("latx_x87_float80_mask", "latx_x87_fast"))
         handler = function((ROOT / "linux-user/main.c").read_text(),
                            "handle_arg_latx_softfpu_fast")
         harness = """
 #include <stdint.h>
 #include <stdlib.h>
+#include <stdbool.h>
 typedef int IR1_OPCODE;
 typedef enum { SOFTFPU_REGION_NONE, SOFTFPU_REGION_REQUIRED,
                SOFTFPU_REGION_TRANSPARENT } SoftFPURegionClass;
 static uint64_t option_softfpu_fast;
 static int option_float80;
+static bool option_hard_float80;
 static int option_stack;
-""" + "enum {" + ",".join(names) + "};\n" + defines + "\n" + mask + planner + handler + """
+""" + "enum {" + ",".join(names) + "};\n" + defines + "\n" + mode + mask + planner + handler + """
 int main(void) {
     (void)option_stack;
     handle_arg_latx_softfpu_fast("0x100000000");
@@ -108,6 +112,17 @@ int main(void) {
         SOFTFPU_REGION_TRANSPARENT) return 10;
     if (softfpu_region_class(dt_X86_INS_FSCALE) !=
         SOFTFPU_REGION_TRANSPARENT) return 11;
+    option_softfpu_fast = 0;
+    option_hard_float80 = true;
+    if (softfpu_region_class(dt_X86_INS_FADDP) !=
+        SOFTFPU_REGION_TRANSPARENT) return 12;
+    if (softfpu_region_class(dt_X86_INS_FSCALE) !=
+        SOFTFPU_REGION_TRANSPARENT) return 13;
+    if (option_softfpu_fast != 0 || option_float80 != 0) return 14;
+    if (softfpu_region_class(dt_X86_INS_FYL2X) !=
+        SOFTFPU_REGION_TRANSPARENT) return 15;
+    if (softfpu_region_class(dt_X86_INS_FXSAVE) !=
+        SOFTFPU_REGION_REQUIRED) return 16;
     return 0;
 }
 """

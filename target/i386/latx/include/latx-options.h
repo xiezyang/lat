@@ -112,8 +112,29 @@ extern uint32_t latx_unlink_cpu;
 extern int option_softfpu;
 extern uint64_t option_softfpu_fast;
 extern int option_float80;
+extern bool option_hard_float80;
 extern int option_128cal;
 extern int option_stack;
+
+static inline bool latx_x87_extended_state(void)
+{
+    return option_softfpu || option_hard_float80;
+}
+
+static inline bool latx_x87_inline(void)
+{
+    return option_softfpu == 2 || option_hard_float80;
+}
+
+static inline int latx_x87_float80_mask(void)
+{
+    return option_hard_float80 ? 0xffff : option_float80;
+}
+
+static inline bool latx_x87_fast(uint64_t mask)
+{
+    return option_hard_float80 || (option_softfpu_fast & mask);
+}
 
 /* Native x87 FAST operations share FCSR with SSE and cannot use the
  * SSE-only exception synchronization path. Keep their existing behavior. */
@@ -192,6 +213,7 @@ extern unsigned long long counter_mips_tr;
     ENVFUN(LATX_FLD_CLEAR, handle_arg_latx_fld_clear) \
     ENVFUN(LATX_X86ADDI, handle_arg_latx_x86addi) \
     ENVFUN(LATX_SOFTFPU_FAST, handle_arg_latx_softfpu_fast) \
+    ENVFUN(LATX_HARD_FLOAT80, handle_arg_latx_hard_float80) \
     ENVFUN(LATX_PRLIMIT, handle_arg_latx_prlimit) \
     ENVFUN(LATX_ROUNDING_OPT, handle_arg_latx_rounding) \
     ENVFUN(LATX_CVT_OPT, handle_arg_latx_cvt_opt) \

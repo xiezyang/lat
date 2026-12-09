@@ -760,6 +760,15 @@ static void handle_arg_latx_float80(const char *arg)
     option_float80 = strtol(arg, NULL, 0);
 }
 
+static void handle_arg_latx_hard_float80(const char *arg)
+{
+    if (strcmp(arg, "0") && strcmp(arg, "1")) {
+        fprintf(stderr, "LATX_HARD_FLOAT80 must be 0 or 1\n");
+        exit(EXIT_FAILURE);
+    }
+    option_hard_float80 = arg[0] == '1';
+}
+
 static void handle_arg_latx_128cal(const char *arg)
 {
     option_128cal = strtol(arg, NULL, 0);
@@ -1108,6 +1117,8 @@ static const struct qemu_argument arg_table[] = {
     "0|1",        "assume LSX writes clear YMM upper halves (default: 0)"},
     {"latx-float80",    "LATX_FLOAT80",     true, handle_arg_latx_float80,
     "",           "select hardware float80 operations"},
+    {"latx-hard-float80", "LATX_HARD_FLOAT80", true, handle_arg_latx_hard_float80,
+    "0|1",        "use 6600 80-bit x87 hardware and hardware stack (default: 0)"},
     {"latx-128cal",    "LATX_128CAL",     true, handle_arg_latx_128cal,
     "MASK",       "select 6600 scalar add/sub/mul operations for SSE and AVX"},
     {"latx-prlimit",    "LATX_PRLIMIT",     true,  handle_arg_latx_prlimit,
@@ -1679,7 +1690,20 @@ int main(int argc, char **argv, char **envp)
     options_set(target_argv);
 
 #ifdef CONFIG_LATX
-    if (option_stack && (option_softfpu != 2 || !option_float80)) {
+    if (option_hard_float80) {
+        if (option_softfpu || option_softfpu_fast || option_float80) {
+            fprintf(stderr, "LATX_HARD_FLOAT80 requires LATX_SOFTFPU=0, "
+                    "LATX_SOFTFPU_FAST=0 and LATX_FLOAT80=0\n");
+            exit(EXIT_FAILURE);
+        }
+        option_stack = 1;
+#ifdef CONFIG_LATX_AOT
+        /* Existing cached translations have no x87 mode in their identity. */
+        option_aot = 0;
+#endif
+    }
+    if (option_stack && !option_hard_float80 &&
+        (option_softfpu != 2 || !option_float80)) {
         fprintf(stderr, "LATX_STACK requires LATX_SOFTFPU=2 and LATX_FLOAT80!=0\n");
         exit(EXIT_FAILURE);
     }

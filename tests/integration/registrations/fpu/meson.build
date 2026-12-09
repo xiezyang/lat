@@ -69,6 +69,18 @@ endif
 foreach arch : ['x86_64', 'i386']
   if arch + '-linux-user' in target_dirs
     latx_integration_tests += [{
+      'name': 'test-x87-hard-float80-' + arch,
+      'runner': find_program('../../test-x87-hard-float80.sh'),
+      'args': [
+        emulators['latx-' + arch],
+        files('../../x87-hard-float80.asm'),
+        files('../../x87-save-restore.asm'),
+        files('../../x87-hard-float80-exceptions.asm'),
+        arch,
+      ],
+      'timeout': 240,
+    }]
+    latx_integration_tests += [{
       'name': 'test-x87-denormal-' + arch,
       'runner': find_program('../../test-x87-denormal.sh'),
       'args': [

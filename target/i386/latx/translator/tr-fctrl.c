@@ -134,7 +134,7 @@ static void update_fcsr_flag(IR2_OPND status_word, IR2_OPND fcsr)
     la_bstrins_w(fcsr, status_word,
                             FCSR_OFF_FLAGS_V, FCSR_OFF_FLAGS_V);
 
-    if (option_float80) {
+    if (latx_x87_float80_mask()) {
         la_bstrpick_w(temp, status_word, X87_SR_OFF_DE, X87_SR_OFF_DE);
         la_bstrins_w(fcsr, temp, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_D);
     }
@@ -192,7 +192,7 @@ static void update_fcsr_enable(IR2_OPND control_word, IR2_OPND fcsr)
         la_bstrins_w(fcsr, temp, FCSR_OFF_EN_V, FCSR_OFF_EN_I);
     }
 
-    if (option_float80) {
+    if (latx_x87_float80_mask()) {
         if (option_enable_fcsr_exc) {
             la_ori(temp, zero_ir2_opnd, 0);
         } else {
@@ -404,7 +404,7 @@ bool translate_stmxcsr(IR1_INST *pir1)
         la_ld_wu(mxcsr_opnd, env_ir2_opnd, offset);
         /* FAST softfpu also leaves native x87 flags here. Keep its
          * existing behavior until those flags have a separate owner. */
-        if (!option_softfpu) {
+        if (!latx_x87_extended_state()) {
             merge_fcsr_flags(mxcsr_opnd);
         }
     }
@@ -433,7 +433,7 @@ bool translate_ldmxcsr(IR1_INST *pir1)
          * instruction re-syncs FCSR0.RM from the new value. */
         clear_sse_fcsr_flags();
         lsenv->tr_data->sse_rounding_prepared = false;
-    } else if (!option_softfpu) {
+    } else if (!latx_x87_extended_state()) {
         update_fcsr_exceptions_by_mxcsr(new_mxcsr);
     }
 
@@ -441,7 +441,7 @@ bool translate_ldmxcsr(IR1_INST *pir1)
      * corrupt MMX payloads that share their storage. */
     tr_gen_call_to_helper1((ADDR)update_mxcsr_status, 0,
                            LOAD_HELPER_UPDATE_MXCSR_STATUS);
-    if (option_softfpu) {
+    if (latx_x87_extended_state()) {
         gen_softfpu_x87_fcsr_exit();
     }
 

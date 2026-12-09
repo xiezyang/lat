@@ -1984,7 +1984,7 @@ bool ir1_translate(IR1_INST *ir1)
         }
     }
 
-    if (option_softfpu) {
+    if (latx_x87_extended_state()) {
         int opnd_num = ir1_get_opnd_num(ir1);
         bool mmx_ins = false;
         for (int i = 0; i < opnd_num; i++) {
@@ -2405,14 +2405,43 @@ static uint64_t softfpu_fast_mask(IR1_OPCODE opcode)
  */
 static SoftFPURegionClass softfpu_region_class(IR1_OPCODE opcode)
 {
-    if (option_float80 && (opcode == dt_X86_INS_FRNDINT ||
+    if (option_hard_float80) {
+        switch (opcode) {
+        case dt_X86_INS_F2XM1:
+        case dt_X86_INS_FBLD:
+        case dt_X86_INS_FBSTP:
+        case dt_X86_INS_FCOS:
+        case dt_X86_INS_FICOM:
+        case dt_X86_INS_FICOMP:
+        case dt_X86_INS_FIST:
+        case dt_X86_INS_FISTP:
+        case dt_X86_INS_FISTTP:
+        case dt_X86_INS_FPATAN:
+        case dt_X86_INS_FPREM:
+        case dt_X86_INS_FPREM1:
+        case dt_X86_INS_FPTAN:
+        case dt_X86_INS_FRNDINT:
+        case dt_X86_INS_FSCALE:
+        case dt_X86_INS_FSIN:
+        case dt_X86_INS_FSINCOS:
+        case dt_X86_INS_FTST:
+        case dt_X86_INS_FXTRACT:
+        case dt_X86_INS_FYL2X:
+        case dt_X86_INS_FYL2XP1:
+        case dt_X86_INS_WAIT:
+            return SOFTFPU_REGION_TRANSPARENT;
+        default:
+            break;
+        }
+    }
+    if (latx_x87_float80_mask() && (opcode == dt_X86_INS_FRNDINT ||
                            opcode == dt_X86_INS_FSCALE)) {
         return SOFTFPU_REGION_REQUIRED;
     }
     uint64_t fast_mask = softfpu_fast_mask(opcode);
 
-    if (fast_mask && (option_softfpu_fast & fast_mask) &&
-        (fast_mask < (UINT64_C(1) << 24) || option_float80)) {
+    if (fast_mask && latx_x87_fast(fast_mask) &&
+        (fast_mask < (UINT64_C(1) << 24) || latx_x87_float80_mask())) {
         return SOFTFPU_REGION_TRANSPARENT;
     }
 
@@ -2518,7 +2547,7 @@ static bool is_softfpu_eflags_insn(IR1_OPCODE opcode)
  */
 static bool softfpu_stack_state_cache_eligible(IR1_OPCODE opcode)
 {
-    if (option_softfpu != 2 || !option_stack || !option_float80) {
+    if (!latx_x87_inline() || !option_stack || !latx_x87_float80_mask()) {
         return false;
     }
     if (softfpu_fast_mask(opcode) &&
@@ -2717,7 +2746,7 @@ int tr_ir2_generate(struct TranslationBlock *tb)
         }
         lsenv->tr_data->softfpu_stack_state_cached = cache_state;
 
-        bool x87_insn = option_softfpu &&
+        bool x87_insn = latx_x87_extended_state() &&
                          is_softfpu_x87_insn(ir1_opcode(pir1));
         if (x87_insn && !x87_fcsr_active) {
             gen_softfpu_x87_fcsr_enter();
@@ -2727,7 +2756,7 @@ int tr_ir2_generate(struct TranslationBlock *tb)
             x87_fcsr_active = false;
         }
 
-        if (option_softfpu == 2 && !reduce_proepo &&
+        if (latx_x87_inline() && !reduce_proepo &&
             softfpu_region_class(ir1_opcode(pir1)) ==
                 SOFTFPU_REGION_REQUIRED) {
             reduce_proepo = true;
@@ -2746,7 +2775,7 @@ int tr_ir2_generate(struct TranslationBlock *tb)
 #endif
         }
 
-        if (option_softfpu == 2 && reduce_proepo &&
+        if (latx_x87_inline() && reduce_proepo &&
             i == softfpu_region_end) {
             reduce_proepo = false;
             lsenv->tr_data->softfpu_region_active = false;
@@ -4329,7 +4358,7 @@ void tr_save_registers_to_env(uint8 gpr_to_save, uint8 fpr_to_save,
     IR2_OPND label_fpu = ra_alloc_label();
 
     /* check current mode(mmx/fpu) */
-    if (option_softfpu == 2 && !option_stack) {
+    if (latx_x87_inline() && !option_stack) {
         la_ld_wu(mode_fpu, env_ir2_opnd, lsenv_offset_of_mode_fpu(lsenv));
         la_bne(mode_fpu, zero_ir2_opnd, label_fpu);
     }
@@ -4348,7 +4377,7 @@ void tr_save_registers_to_env(uint8 gpr_to_save, uint8 fpr_to_save,
         }
     }
 
-    if (option_softfpu == 2 && !option_stack) {
+    if (latx_x87_inline() && !option_stack) {
         la_label(label_fpu);
     }
     ra_free_temp(mode_fpu);
@@ -4419,7 +4448,7 @@ void tr_load_registers_from_env(uint8 gpr_to_load, uint8 fpr_to_load,
     IR2_OPND label_fpu = ra_alloc_label();
 
     /* check current mode(mmx/fpu) */
-    if (option_softfpu == 2 && !option_stack) {
+    if (latx_x87_inline() && !option_stack) {
         la_ld_bu(mode_fpu, env_ir2_opnd, lsenv_offset_of_mode_fpu(lsenv));
         if (fpr_to_load == 0xff) {
             /* A signal restore must initialize MMX without selecting it. */
@@ -4444,7 +4473,7 @@ void tr_load_registers_from_env(uint8 gpr_to_load, uint8 fpr_to_load,
         }
     }
 
-    if (option_softfpu == 2 && !option_stack) {
+    if (latx_x87_inline() && !option_stack) {
         la_label(label_fpu);
     }
     ra_free_temp(mode_fpu);

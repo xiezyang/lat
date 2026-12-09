@@ -908,7 +908,7 @@ restore_sigcontext(CPUX86State *env, struct target_sigcontext *sc)
             }
         }
         load_xmm_from_env(env);
-        if (option_softfpu) {
+        if (latx_x87_extended_state()) {
             cpu_x86_set_host_rounding_from_mxcsr(env);
         }
 #endif

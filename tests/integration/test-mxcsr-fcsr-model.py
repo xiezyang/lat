@@ -42,6 +42,8 @@ static uint64_t regs[32];
 static uint32_t hardware_fcsr;
 static int next_reg, option_enable_fcsr_exc;
 static int option_float80 = 0;
+/* This model keeps x87 hardware extensions disabled. */
+static int latx_x87_float80_mask(void) { return option_float80; }
 enum { zero_ir2_opnd = 0, fcsr_ir2_opnd = 31 };
 static int ra_alloc_itemp(void) { return next_reg++; }
 static void ra_free_temp(int r) { (void)r; }
