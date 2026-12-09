@@ -532,6 +532,7 @@ static void la_update_fp_status_from_env(void)
     ra_free_temp(cw_opnd);
 }
 
+/* Extended arithmetic still explicitly restores its x87 control state. */
 void gen_softfpu_x87_fcsr_enter(void)
 {
     IR2_OPND cw_opnd = ra_alloc_itemp();
@@ -6779,7 +6780,7 @@ static bool translate_xrstor_softfpu(IR1_INST *pir1)
     la_bstrins_d(temp_rfbm, eax_opnd, 31, 0);
     la_bstrins_d(temp_rfbm, edx_opnd, 63, 32);
     gen_softfpu_helper3_ll((ADDR)helper_xrstor, mem_opnd, temp_rfbm);
-    gen_softfpu_x87_fcsr_exit();
+    update_fcsr_rm_from_mxcsr();
 
     if (latx_softfpu_sse_sync_enabled()) {
         clear_sse_fcsr_flags();
