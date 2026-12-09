@@ -41,7 +41,7 @@ static inline IR2_OPND vreg(int i)
 
 static void vpaes_spill_low_fprs(void)
 {
-    if (!option_softfpu) {
+    if (!latx_x87_extended_state() || option_stack) {
         IR2_OPND top = ra_alloc_itemp();
         la_x86mftop(top);
         la_st_w(top, env_ir2_opnd, lsenv_offset_of_top(lsenv));
@@ -49,14 +49,24 @@ static void vpaes_spill_low_fprs(void)
     }
     tr_fpu_disable_top_mode();
     for (int i = 0; i < 8; ++i) {
-        la_fst_d(ra_alloc_mmx(i), env_ir2_opnd, lsenv_offset_of_mmx(lsenv, i));
+        int offset = lsenv_offset_of_mmx(lsenv, i);
+        if (option_stack) {
+            la_vst(ra_alloc_mmx(i), env_ir2_opnd, offset);
+        } else {
+            la_fst_d(ra_alloc_mmx(i), env_ir2_opnd, offset);
+        }
     }
 }
 
 static void vpaes_restore_low_fprs(void)
 {
     for (int i = 0; i < 8; ++i) {
-        la_fld_d(ra_alloc_mmx(i), env_ir2_opnd, lsenv_offset_of_mmx(lsenv, i));
+        int offset = lsenv_offset_of_mmx(lsenv, i);
+        if (option_stack) {
+            la_vld(ra_alloc_mmx(i), env_ir2_opnd, offset);
+        } else {
+            la_fld_d(ra_alloc_mmx(i), env_ir2_opnd, offset);
+        }
     }
     tr_fpu_enable_top_mode();
     tr_load_top_from_env();

@@ -63,19 +63,23 @@ class FloatOptionsTest(unittest.TestCase):
                                      header, re.M))
         defines += "\n" + "\n".join(re.findall(r"^#define LATX_FLOAT80_X86ADDI_[WD] .*$",
                                                header, re.M))
-        x87_options = function(header, "latx_float80_x87_options")
+        mode = "\n".join(function(header, name) for name in
+                         ("latx_float80_x87_options", "latx_x87_float80_mask",
+                          "latx_x87_fast"))
         handler = function((ROOT / "linux-user/main.c").read_text(),
                            "handle_arg_latx_softfpu_fast")
         harness = """
 #include <stdint.h>
 #include <stdlib.h>
+#include <stdbool.h>
 typedef int IR1_OPCODE;
 typedef enum { SOFTFPU_REGION_NONE, SOFTFPU_REGION_REQUIRED,
                SOFTFPU_REGION_TRANSPARENT } SoftFPURegionClass;
 static uint64_t option_softfpu_fast;
 static int option_float80;
+static bool option_hard_float80;
 static int option_stack;
-""" + "enum {" + ",".join(names) + "};\n" + defines + "\n" + x87_options + mask + planner + handler + """
+""" + "enum {" + ",".join(names) + "};\n" + defines + "\n" + mode + mask + planner + handler + """
 int main(void) {
     (void)option_stack;
     handle_arg_latx_softfpu_fast("0x100000000");
@@ -110,6 +114,19 @@ int main(void) {
         if (softfpu_region_class(dt_X86_INS_FSCALE) !=
             SOFTFPU_REGION_TRANSPARENT) return 17;
     }
+    option_float80 = 0x30000;
+    option_softfpu_fast = 0;
+    option_hard_float80 = true;
+    if (softfpu_region_class(dt_X86_INS_FADDP) !=
+        SOFTFPU_REGION_TRANSPARENT) return 12;
+    if (softfpu_region_class(dt_X86_INS_FSCALE) !=
+        SOFTFPU_REGION_TRANSPARENT) return 13;
+    if (option_softfpu_fast != 0 || option_float80 != 0x30000 ||
+        latx_x87_float80_mask() != 0xffff) return 14;
+    if (softfpu_region_class(dt_X86_INS_FYL2X) !=
+        SOFTFPU_REGION_TRANSPARENT) return 15;
+    if (softfpu_region_class(dt_X86_INS_FXSAVE) !=
+        SOFTFPU_REGION_REQUIRED) return 16;
     return 0;
 }
 """

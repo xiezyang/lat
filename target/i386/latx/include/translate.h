@@ -111,7 +111,7 @@ TRANS_FUNC_GEN_REAL(opcode, TRANS_FUNC(function))
 #define TRANS_FPU_WRAP_GEN_NO_PROLOGUE(function)    \
 bool translate_##function##_wrap(IR1_INST *pir1)    \
 {                                                   \
-    if (option_softfpu) {                           \
+    if (latx_x87_extended_state()) {                \
         return translate_##function##_softfpu(pir1);\
     }                                               \
     return translate_##function(pir1);              \
@@ -120,7 +120,7 @@ bool translate_##function##_wrap(IR1_INST *pir1)    \
 #define TRANS_FPU_WRAP_GEN(function)                \
 bool translate_##function##_wrap(IR1_INST *pir1)    \
 {                                                   \
-    if (option_softfpu == 2) {                      \
+    if (latx_x87_inline()) {                        \
         return translate_##function##_softfpu(pir1);\
     } else if (option_softfpu == 1) {               \
         bool ret;                                   \
