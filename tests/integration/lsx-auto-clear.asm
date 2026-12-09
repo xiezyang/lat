@@ -56,10 +56,18 @@ _start:
     movd xmm0, eax
     CHECK legacy_movd, 8
 
+    vmovdqu ymm0, [input1]
+    vmovdqu xmm0, xmm0
+    CHECK input1_xmm, 9
+
+    vmovdqu ymm0, [input1]
+    vmovsd xmm0, xmm0, xmm0
+    CHECK input1_xmm, 10
+
     xor ebx, ebx
     jmp exit
 %assign id 1
-%rep 8
+%rep 10
 fail%+id:
     mov ebx, id
     jmp exit

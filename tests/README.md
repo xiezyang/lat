@@ -330,13 +330,17 @@ selected AOT mode.
 ## Experimental LSX automatic upper-half clearing
 
 `test-latx-lsx-auto-clear` in `lat-pr-fast` compiles the actual clear emitters
-and option handler with a small vector-state model. It checks LSX writes,
-LASX fallbacks, deferred clears, VZEROUPPER, instruction boundaries,
-unmapped temporaries, option validation and the default-off path.
+and option handler with a small vector-state model. It checks cancellation
+after an already-zeroed write, LSX and LASX emission for deferred clears and
+VZEROUPPER, unmapped temporaries, and option validation. It also checks that
+the VPAES round preserves the decision across x87 state restoration, and that
+VPBLENDD still requests a clear when its selected source aliases the result
+and the register write is skipped.
 
 `test-lsx-auto-clear-{x86_64,i386}` uses the common AVX regression runner
 for JIT and cold/hot AOT with a verified load marker. It checks all 256 bits
 after LSX and LASX-based XMM operations, legacy SSE writes and VZEROUPPER.
+It also checks VEX moves that skip the physical write when registers alias.
 It explicitly disables software floating point and its fast paths.
 The runtime fixture is skipped unless `LATX_LSX_AUTO_CLEAR=1`; it requires
 hardware with automatic upper-half clearing or a matching experimental
@@ -363,8 +367,8 @@ are explicitly disabled. Run with `LATX_LSX_AUTO_CLEAR=1` only on matching
 hardware or through a matching experimental emulator.
 
 `test-latx-lsx-auto-clear` also compiles the actual VADDPD translator to verify
-that XMM computation and its final copy emit LSX, while YMM arithmetic remains
-LASX. Its emitter-state tests separately check pending-zero cancellation.
+that XMM arithmetic emits LSX and skips a separate clear only when enabled;
+YMM arithmetic stays LASX and does not request any upper-half clearing.
 
 For bounded model runs, assemble with -DCASE_GROUP=N (1 through 10) to run
 one instruction group. Group 10 retains VMPSADBW and has a pre-existing timeout

@@ -10,6 +10,8 @@
 #include "translate.h"
 
 #ifdef CONFIG_LATX_AVX_OPT
+/* XMM FMAs write both intermediates with LSX. With automatic clearing,
+ * their lane-local LASX combinations preserve the zero upper halves. */
 bool translate_vfmaddsubxxxps(IR1_INST * pir1) {
     if (!option_enable_lasx) {
         return translate_vfmaddsubxxxps_lsx(pir1);
@@ -54,8 +56,13 @@ bool translate_vfmaddsubxxxps(IR1_INST * pir1) {
     la_xvshuf4i_w(temp_add, temp_add, 0xb1);
 
     la_xvpackev_w(dest, temp_add, dest);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -101,8 +108,13 @@ bool translate_vfmaddsubxxxpd(IR1_INST * pir1) {
 	/*  11     00     11     00    */
     /* add[3] sub[2] add[1] sub[0] */
     la_xvshuf4i_d(dest, temp_add, 0xc);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -150,8 +162,13 @@ bool translate_vfmsubaddxxxps(IR1_INST * pir1) {
     la_xvshuf4i_w(temp_add, temp_add, 0xb1);
 
     la_xvpackod_w(dest, dest, temp_add);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 
@@ -197,8 +214,13 @@ bool translate_vfmsubaddxxxpd(IR1_INST * pir1) {
 	/*  01     10     01     10    */
     /* sub[3] add[2] sub[1] add[0] */
     la_xvshuf4i_d(dest, temp_add, 0x6);
-    if (ir1_opnd_is_xmm(opnd0))
-        set_high128_xreg_to_zero(dest);
+    if (ir1_opnd_is_xmm(opnd0)) {
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
+    }
     return true;
 }
 #endif

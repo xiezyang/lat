@@ -535,7 +535,14 @@ static bool translate_vaes_round(IR1_INST *pir1, int enc, int last)
     }
     vpaes_restore_low_fprs();
     if (!ymm) {
-        set_high128_xreg_to_zero(dst);
+        /* The LSX round wrote dst; restoring x87 state does not touch it. */
+        {
+            if (option_lsx_auto_clear) {
+                cancel_pending_ymmh_zero(dst);
+            } else {
+                set_high128_xreg_to_zero(dst);
+            }
+        }
     }
     return true;
 }
@@ -580,8 +587,11 @@ bool latx_translate_vaesimc_vpaes(IR1_INST *pir1)
 {
     bool ret = latx_translate_aesimc_vpaes(pir1);
     if (option_enable_lasx) {
-        set_high128_xreg_to_zero(
-            ra_alloc_xmm(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0))));
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(ra_alloc_xmm(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0))));
+        } else {
+            set_high128_xreg_to_zero(ra_alloc_xmm(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0))));
+        }
     } else {
         clear_ymm_high128_shadow(
             ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)));
@@ -625,8 +635,11 @@ bool latx_translate_vaeskeygenassist_vpaes(IR1_INST *pir1)
 {
     bool ret = latx_translate_aeskeygenassist_vpaes(pir1);
     if (option_enable_lasx) {
-        set_high128_xreg_to_zero(
-            ra_alloc_xmm(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0))));
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(ra_alloc_xmm(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0))));
+        } else {
+            set_high128_xreg_to_zero(ra_alloc_xmm(ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0))));
+        }
     } else {
         clear_ymm_high128_shadow(
             ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 0)));

@@ -26,11 +26,20 @@ bool translate_vpslldq(IR1_INST * pir1) {
     uint8_t imm = ir1_opnd_uimm(opnd2);
     if (imm > 15) {
         la_xvandi_b(dest, src, 0);
+        cancel_pending_ymmh_zero(dest);
         return true;
     }
-    la_xvbsll_v(dest, src, imm);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vbsll_v(dest, src, imm);
+    } else {
+        la_xvbsll_v(dest, src, imm);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -54,20 +63,26 @@ bool translate_vpsllx(IR1_INST * pir1) {
     switch (ir1_opcode(pir1)) {
         case dt_X86_INS_VPSLLW:
             rep_inst = la_xvreplve0_h;
-            tr_inst_i = la_xvslli_h;
-            tr_inst_r = la_xvsll_h;
+            tr_inst_i = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vslli_h : la_xvslli_h;
+            tr_inst_r = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsll_h : la_xvsll_h;
             max_count = 15;
             break;
         case dt_X86_INS_VPSLLD:
             rep_inst = la_xvreplve0_w;
-            tr_inst_i = la_xvslli_w;
-            tr_inst_r = la_xvsll_w;
+            tr_inst_i = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vslli_w : la_xvslli_w;
+            tr_inst_r = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsll_w : la_xvsll_w;
             max_count = 31;
             break;
         case dt_X86_INS_VPSLLQ:
             rep_inst = la_xvreplve0_d;
-            tr_inst_i = la_xvslli_d;
-            tr_inst_r = la_xvsll_d;
+            tr_inst_i = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vslli_d : la_xvslli_d;
+            tr_inst_r = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsll_d : la_xvsll_d;
             max_count = 63;
             break;
         default:
@@ -99,10 +114,18 @@ bool translate_vpsllx(IR1_INST * pir1) {
         }
         rep_inst(temp, src2);
         tr_inst_r(dest, src, temp);
-        la_xvand_v(dest, dest, mask);
+        if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+            la_vand_v(dest, dest, mask);
+        } else {
+            la_xvand_v(dest, dest, mask);
+        }
     }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -123,11 +146,20 @@ bool translate_vpsrldq(IR1_INST * pir1) {
     uint8_t imm = ir1_opnd_uimm(opnd2);
     if (imm > 15) {
         la_xvxor_v(dest, dest, dest);
+        cancel_pending_ymmh_zero(dest);
         return true;
     }
-    la_xvbsrl_v(dest, src, imm);
+    if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+        la_vbsrl_v(dest, src, imm);
+    } else {
+        la_xvbsrl_v(dest, src, imm);
+    }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -154,20 +186,26 @@ bool translate_vpsrlx(IR1_INST * pir1) {
     switch (ir1_opcode(pir1)) {
         case dt_X86_INS_VPSRLW:
             rep_inst = la_xvreplve0_h;
-            tr_inst_i = la_xvsrli_h;
-            tr_inst_r = la_xvsrl_h;
+            tr_inst_i = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsrli_h : la_xvsrli_h;
+            tr_inst_r = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsrl_h : la_xvsrl_h;
             max_count = 15;
             break;
         case dt_X86_INS_VPSRLD:
             rep_inst = la_xvreplve0_w;
-            tr_inst_i = la_xvsrli_w;
-            tr_inst_r = la_xvsrl_w;
+            tr_inst_i = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsrli_w : la_xvsrli_w;
+            tr_inst_r = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsrl_w : la_xvsrl_w;
             max_count = 31;
             break;
         case dt_X86_INS_VPSRLQ:
             rep_inst = la_xvreplve0_d;
-            tr_inst_i = la_xvsrli_d;
-            tr_inst_r = la_xvsrl_d;
+            tr_inst_i = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsrli_d : la_xvsrli_d;
+            tr_inst_r = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsrl_d : la_xvsrl_d;
             max_count = 63;
             break;
         default:
@@ -200,10 +238,18 @@ bool translate_vpsrlx(IR1_INST * pir1) {
         }
         rep_inst(temp, src2);
         tr_inst_r(dest, src, temp);
-        la_xvand_v(dest, dest, mask);
+        if (option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0)) {
+            la_vand_v(dest, dest, mask);
+        } else {
+            la_xvand_v(dest, dest, mask);
+        }
     }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -227,14 +273,18 @@ bool translate_vpsrax(IR1_INST * pir1) {
     switch (ir1_opcode(pir1)) {
         case dt_X86_INS_VPSRAW:
             rep_inst = la_xvreplve0_h;
-            tr_inst_i = la_xvsrai_h;
-            tr_inst_r = la_xvsra_h;
+            tr_inst_i = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsrai_h : la_xvsrai_h;
+            tr_inst_r = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsra_h : la_xvsra_h;
             max_count = 15;
             break;
         case dt_X86_INS_VPSRAD:
             rep_inst = la_xvreplve0_w;
-            tr_inst_i = la_xvsrai_w;
-            tr_inst_r = la_xvsra_w;
+            tr_inst_i = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsrai_w : la_xvsrai_w;
+            tr_inst_r = option_lsx_auto_clear && ir1_opnd_is_xmm(opnd0) ?
+                      la_vsra_w : la_xvsra_w;
             max_count = 31;
             break;
         default:
@@ -259,7 +309,11 @@ bool translate_vpsrax(IR1_INST * pir1) {
         tr_inst_r(dest, src, temp);
     }
     if (ir1_opnd_is_xmm(opnd0)) {
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }

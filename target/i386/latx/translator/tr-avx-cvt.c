@@ -33,7 +33,11 @@ bool translate_vcvtps2pd(IR1_INST * pir1) {
         IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
 
         la_vfcvtl_d_s(dest, src);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -52,6 +56,7 @@ bool translate_vcvtpd2ps(IR1_INST * pir1) {
 
         la_vfcvt_s_d(dest, src, src);
         la_xvpickve_d(dest, dest, 0);
+        cancel_pending_ymmh_zero(dest);
     } else if (ir1_opnd_size(ir1_get_opnd(pir1, 1)) == 256) {
         IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
         IR2_OPND src = load_freg256_from_ir1(ir1_get_opnd(pir1, 1));
@@ -62,7 +67,11 @@ bool translate_vcvtpd2ps(IR1_INST * pir1) {
         la_vfcvt_s_d(result, result, src);
         if (!ir2_opnd_cmp(&result, &dest))
             la_vori_b(dest, result, 0);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         lsassert(0);
     }
@@ -88,7 +97,11 @@ bool translate_vcvtdq2ps(IR1_INST * pir1) {
         IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
 
         la_vffint_s_w(dest, src);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -120,7 +133,11 @@ static bool translate_vcvtps2dq_opt(IR1_INST * pir1) {
             la_vfcmp_cond_s(comp_mask, overflow, src, 0xE);
         }
         la_vbitsel_v(dest, dest, sse_invalid, comp_mask);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         if (same_reg) {
             la_xvldi(sse_invalid, 0b1001110000000);
@@ -338,7 +355,11 @@ bool translate_vcvtps2dq(IR1_INST * pir1) {
 
         la_label(label_over);
         la_vori_b(dest, temp, 0);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         ra_free_temp(temp_fcsr);
         ra_free_temp(temp_int);
         ra_free_temp(temp_operand_count);
@@ -370,7 +391,11 @@ bool translate_vcvtdq2pd(IR1_INST * pir1) {
         IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
 
         la_vffintl_d_w(dest, src);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     set_fpu_rounding_mode(fcsr_opnd);
     return true;
@@ -421,6 +446,7 @@ static bool translate_vcvtpd2dq_opt(IR1_INST * pir1) {
         la_vshuf4i_w(comp_mask, comp_mask, 0x88);
         la_vbitsel_v(temp_f, temp_f, sse_invalid, comp_mask);
         la_xvpickve_d(dest, temp_f, 0);
+        cancel_pending_ymmh_zero(dest);
     } else {
         IR2_OPND src_h128 = ra_alloc_ftemp();
         la_xvpermi_q(src_h128, src, XVPERMI_Q_4_0(1, 1));
@@ -434,7 +460,11 @@ static bool translate_vcvtpd2dq_opt(IR1_INST * pir1) {
         la_vbitsel_v(temp_f, temp_f, sse_invalid, comp_mask);
         if (!ir2_opnd_cmp(&temp_f, &dest))
             la_vand_v(dest, temp_f, temp_f);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -514,7 +544,11 @@ bool translate_vcvtpd2dq(IR1_INST * pir1) {
 
         la_label(label_over);
         la_vori_b(dest, temp, 0);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         ra_free_temp(temp_fcsr);
         ra_free_temp(temp_int);
         ra_free_temp(ftemp_src_temp1);
@@ -587,7 +621,11 @@ bool translate_vcvtsd2ss(IR1_INST * pir1) {
     if (!ir2_opnd_cmp(&dest, &src1))
         la_vori_b(dest, src1, 0);
     la_vextrins_w(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     set_fpu_rounding_mode(fcsr_opnd);
     return true;
 }
@@ -621,7 +659,11 @@ bool translate_vcvtsi2sd(IR1_INST * pir1) {
     } else {
         la_vshuf4i_d(dest, src1, 0xc);
     }
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -644,7 +686,11 @@ bool translate_vcvtss2sd(IR1_INST * pir1) {
     } else {
         la_vshuf4i_d(dest, src1, 0xc);
     }
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     return true;
 }
 
@@ -671,7 +717,11 @@ bool translate_vcvtsi2ss(IR1_INST * pir1) {
         la_vori_b(dest, src1, 0);
     }
     la_vextrins_w(dest, temp, 0);
-    set_high128_xreg_to_zero(dest);
+    if (option_lsx_auto_clear) {
+        cancel_pending_ymmh_zero(dest);
+    } else {
+        set_high128_xreg_to_zero(dest);
+    }
     set_fpu_rounding_mode(fcsr_opnd);
     return true;
 }
@@ -701,6 +751,7 @@ static bool translate_vcvttpd2dq_opt(IR1_INST * pir1) {
         la_vshuf4i_w(comp_mask, comp_mask, 0x88);
         la_vbitsel_v(temp_f, temp_f, sse_invalid, comp_mask);
         la_xvpickve_d(dest, temp_f, 0);
+        cancel_pending_ymmh_zero(dest);
     } else {
         IR2_OPND src_h128 = ra_alloc_ftemp();
         la_xvpermi_q(src_h128, src, XVPERMI_Q_4_0(1, 1));
@@ -713,7 +764,11 @@ static bool translate_vcvttpd2dq_opt(IR1_INST * pir1) {
         la_vbitsel_v(temp_f, temp_f, sse_invalid, comp_mask);
         if (!ir2_opnd_cmp(&temp_f, &dest))
             la_vand_v(dest, temp_f, temp_f);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     }
     return true;
 }
@@ -793,7 +848,11 @@ bool translate_vcvttpd2dq(IR1_INST * pir1) {
 
         la_label(label_over);
         la_vori_b(dest, temp, 0);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         ra_free_temp(temp_fcsr);
         ra_free_temp(temp_int);
         ra_free_temp(ftemp_src_temp1);
@@ -877,7 +936,11 @@ static bool translate_vcvttps2dq_opt(IR1_INST * pir1) {
             la_vfcmp_cond_s(comp_mask, overflow, src, 0xE);
         }
         la_vbitsel_v(dest, dest, sse_invalid, comp_mask);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
     } else {
         if (same_reg) {
             la_xvldi(sse_invalid, 0b1001110000000);
@@ -1095,7 +1158,11 @@ bool translate_vcvttps2dq(IR1_INST * pir1) {
 
         la_label(label_over);
         la_vori_b(dest, temp, 0);
-        set_high128_xreg_to_zero(dest);
+        if (option_lsx_auto_clear) {
+            cancel_pending_ymmh_zero(dest);
+        } else {
+            set_high128_xreg_to_zero(dest);
+        }
         ra_free_temp(temp_fcsr);
         ra_free_temp(temp_int);
         ra_free_temp(temp_operand_count);
