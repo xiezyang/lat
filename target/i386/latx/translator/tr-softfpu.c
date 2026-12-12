@@ -1061,30 +1061,6 @@ static void reconcile_float80_denormal(IR2_OPND result, bool compare)
     ra_free_temp(value);
 }
 
-/* FCSR exception bits are merged into SW before checking the guest masks.
- * Keep host traps masked: x87 delivers the pending exception at WAIT. */
-static void gen_hard_float80_check_exceptions(IR2_OPND sw, IR2_OPND done)
-{
-    IR2_OPND pending = ra_alloc_itemp();
-    IR2_OPND mask = ra_alloc_itemp();
-    IR2_OPND masked = ra_alloc_label();
-
-    load_x87_control(mask);
-    la_andn(pending, sw, mask);
-    la_andi(pending, pending, 0x3f);
-    la_beq(pending, zero_ir2_opnd, masked);
-    li_d(mask, (1 << X87_SR_OFF_ES) | (1 << X87_SR_OFF_B));
-    la_or(sw, sw, mask);
-    store_x87_status(sw);
-    /* These three exceptions occur before the arithmetic commits. */
-    la_andi(pending, pending, (1 << X87_SR_OFF_IE) | (1 << X87_SR_OFF_DE) |
-                             (1 << X87_SR_OFF_ZE));
-    la_bne(pending, zero_ir2_opnd, done);
-    la_label(masked);
-    ra_free_temp(mask);
-    ra_free_temp(pending);
-}
-
 static void gen_fp80_arith_op(IR1_OPCODE opcode, IR2_OPND result, IR2_OPND a,
                               IR2_OPND b)
 {
@@ -1122,133 +1098,6 @@ static void gen_fp80_arith_op(IR1_OPCODE opcode, IR2_OPND result, IR2_OPND a,
     }
 }
 
-static void gen_fp80_bias(IR2_OPND value, IR2_OPND bias)
-{
-    IR2_OPND hi = ra_alloc_itemp();
-    IR2_OPND sig = ra_alloc_itemp();
-    IR2_OPND exp = ra_alloc_itemp();
-    IR2_OPND tmp = ra_alloc_itemp();
-    IR2_OPND normal = ra_alloc_label();
-    IR2_OPND pack = ra_alloc_label();
-    IR2_OPND done = ra_alloc_label();
-
-    la_movfr2gr_d(sig, value);
-    la_beq(sig, zero_ir2_opnd, done);
-    la_vpickve2gr_du(hi, value, 1);
-    la_bstrpick_w(exp, hi, 14, 0);
-    la_bne(exp, zero_ir2_opnd, normal);
-    la_clz_d(tmp, sig);
-    la_sll_d(sig, sig, tmp);
-    la_sub_d(exp, exp, tmp);
-    la_addi_d(exp, exp, 1);
-    la_label(normal);
-    la_add_d(exp, exp, bias);
-    la_blt(zero_ir2_opnd, exp, pack);
-    /* Only add/subtract can overflow with an operand too small to
-     * normalize after biasing. Retain its sign and nonzero magnitude
-     * as a sticky contribution far below the other operand's ULP. */
-    li_d(exp, 1);
-    la_label(pack);
-    la_bstrins_w(hi, exp, 14, 0);
-    la_vinsgr2vr_d(value, sig, 0);
-    la_vinsgr2vr_d(value, hi, 1);
-    la_label(done);
-    ra_free_temp(tmp);
-    ra_free_temp(exp);
-    ra_free_temp(sig);
-    ra_free_temp(hi);
-}
-
-static void gen_hard_float80_arith_range(int op, IR1_OPCODE opcode,
-                                        IR2_OPND result, IR2_OPND a,
-                                        IR2_OPND b)
-{
-    if (op == LATX_FP80_SQRT) {
-        return;                        /* Finite square roots stay in range. */
-    }
-    IR2_OPND cw = ra_alloc_itemp();
-    IR2_OPND fcsr = ra_alloc_itemp();
-    IR2_OPND tmp = ra_alloc_itemp();
-    IR2_OPND ordinary = ra_alloc_label();
-    IR2_OPND overflow = ra_alloc_label();
-    IR2_OPND underflow = ra_alloc_label();
-    IR2_OPND wrapped = ra_alloc_label();
-    IR2_OPND denormal = ra_alloc_label();
-    IR2_OPND done = ra_alloc_label();
-    bool sum = op == LATX_FP80_ADD || op == LATX_FP80_SUB ||
-               op == LATX_FP80_RSUB;
-    int bias = sum ? 24576 : 12288;
-
-    load_x87_control(cw);
-    la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
-    la_andi(tmp, cw, 1 << X87_SR_OFF_DE);
-    la_bne(tmp, zero_ir2_opnd, denormal);
-    la_bstrpick_w(tmp, fcsr, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_D);
-    la_beq(tmp, zero_ir2_opnd, ordinary);
-    /* A precomputation exception suppresses all newly raised result flags.
-     * Restore the old sticky flags (SW) and set D alone. */
-    load_x87_status(tmp);
-    la_bitrev_w(tmp, tmp);
-    la_bstrpick_w(tmp, tmp, 29, 26);
-    la_bstrins_w(fcsr, tmp, FCSR_OFF_FLAGS_Z, FCSR_OFF_FLAGS_I);
-    la_bstrins_w(fcsr, zero_ir2_opnd, FCSR_OFF_CAUSE_Z, FCSR_OFF_CAUSE_I);
-    la_movgr2fcsr(fcsr_ir2_opnd, fcsr);
-    la_b(done);
-    la_label(denormal);
-    la_label(ordinary);
-    la_andi(tmp, cw, 1 << X87_SR_OFF_OE);
-    IR2_OPND check_underflow = ra_alloc_label();
-    la_bne(tmp, zero_ir2_opnd, check_underflow);
-    la_bstrpick_w(tmp, fcsr, FCSR_OFF_CAUSE_O, FCSR_OFF_CAUSE_O);
-    la_bne(tmp, zero_ir2_opnd, overflow);
-    la_label(check_underflow);
-    la_andi(tmp, cw, 1 << X87_SR_OFF_UE);
-    la_bne(tmp, zero_ir2_opnd, done);
-    la_bstrpick_w(tmp, fcsr, FCSR_OFF_CAUSE_U, FCSR_OFF_CAUSE_U);
-    la_bne(tmp, zero_ir2_opnd, underflow);
-    /* A nonzero subnormal result is also an unmasked underflow when the
-     * hardware did not set U because that subnormal was exact. */
-    la_vpickve2gr_du(tmp, result, 1);
-    la_bstrpick_w(tmp, tmp, 14, 0);
-    la_bne(tmp, zero_ir2_opnd, done);
-    la_movfr2gr_d(tmp, result);
-    la_beq(tmp, zero_ir2_opnd, done);
-
-    la_label(underflow);
-    li_d(cw, bias);
-    li_d(tmp, 1);
-    la_bstrins_w(fcsr, tmp, FCSR_OFF_FLAGS_U, FCSR_OFF_FLAGS_U);
-    la_b(wrapped);
-    la_label(overflow);
-    li_d(cw, -bias);
-    la_label(wrapped);
-    /* Re-run the arithmetic within range, with the guest RC and PC.
-     * Only the wrapped, rounded significand determines the new PE. */
-    load_x87_status(tmp);
-    la_bstrpick_w(tmp, tmp, X87_SR_OFF_PE, X87_SR_OFF_PE);
-    la_bstrins_w(fcsr, tmp, FCSR_OFF_FLAGS_I, FCSR_OFF_FLAGS_I);
-    la_movgr2fcsr(fcsr_ir2_opnd, fcsr);
-    ra_free_temp(tmp);
-    ra_free_temp(fcsr);
-    IR2_OPND x = ra_alloc_ftemp();
-    IR2_OPND y = ra_alloc_ftemp();
-    la_x86fmov_ld(x, a);
-    la_x86fmov_ld(y, b);
-    if (op == LATX_FP80_RDIV) {
-        la_sub_d(cw, zero_ir2_opnd, cw);
-    }
-    gen_fp80_bias(x, cw);
-    if (op == LATX_FP80_DIV || op == LATX_FP80_RDIV) {
-        la_sub_d(cw, zero_ir2_opnd, cw);
-    }
-    gen_fp80_bias(y, cw);
-    gen_fp80_arith_op(opcode, result, x, y);
-    ra_free_temp(y);
-    ra_free_temp(x);
-    la_label(done);
-    ra_free_temp(cw);
-}
-
 static void gen_float80_arith(IR1_INST *pir1, IR2_OPND dst, IR2_OPND src_opnd,
                               bool pop)
 {
@@ -1284,21 +1133,10 @@ static void gen_float80_arith(IR1_INST *pir1, IR2_OPND dst, IR2_OPND src_opnd,
         la_b(done);
     }
     la_label(native_path);
-    bool stage = option_hard_float80 && op >= 0;
-    IR2_OPND result = stage ? ra_alloc_ftemp() : dst;
-    gen_fp80_arith_op(ir1_opcode(pir1), result, dst, src_opnd);
-    reconcile_float80_denormal(result, false);
-    if (stage) {
-        gen_hard_float80_arith_range(op, ir1_opcode(pir1), result, dst,
-                                    src_opnd);
-    }
+    gen_fp80_arith_op(ir1_opcode(pir1), dst, dst, src_opnd);
+    reconcile_float80_denormal(dst, false);
     IR2_OPND sw_opnd = ra_alloc_itemp();
     la_update_sw_by_fcsr(sw_opnd);
-    if (stage) {
-        gen_hard_float80_check_exceptions(sw_opnd, done);
-        la_x86fmov_ld(dst, result);
-        ra_free_temp(result);
-    }
     ra_free_temp(sw_opnd);
     if (option_hard_float80 && pop) {
         la_fpu_pop();
@@ -2223,25 +2061,6 @@ static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
 
     la_label(compared);
     reconcile_float80_denormal(dest, true);
-    if (option_hard_float80) {
-        IR2_OPND current = ra_alloc_itemp();
-        IR2_OPND masked = ra_alloc_label();
-
-        la_update_sw_by_fcsr(fpus_eflags);
-        gen_hard_float80_check_exceptions(fpus_eflags, done);
-        /* Leave condition codes and TOP unchanged on an unmasked fault. */
-        la_movfcsr2gr(current, fcsr_ir2_opnd);
-        la_bstrpick_w(current, current, FCSR_OFF_CAUSE_D, FCSR_OFF_CAUSE_V);
-        load_x87_control(cw);
-        la_andn(current, current, cw);
-        la_beq(current, zero_ir2_opnd, masked);
-        li_d(current, (1 << X87_SR_OFF_B) | (1 << X87_SR_OFF_ES));
-        la_or(fpus_eflags, fpus_eflags, current);
-        store_x87_status(fpus_eflags);
-        la_b(done);
-        la_label(masked);
-        ra_free_temp(current);
-    }
     if (is_eflags) {
         la_x86mfflag(fpus_eflags, 0x3f);
     } else {

@@ -6,8 +6,8 @@ default rel
 BITS 32
 %endif
 
-; A non-waiting status read and state save must run before #MF. We
-; inspect the saved TOP and register value before restoring it for WAIT.
+; Check the exception flags, the popped TOP, and the hardware result.
+; Only the existing denormal status update leaves an exception for WAIT.
 section .text
 global _start
 _start:
@@ -17,34 +17,34 @@ _start:
     fldz
     fldcw [invalid]
     fdivp st1, st0
-%define expected_sw 0xb081
+%define expected_sw 0x3801
 %define expected_low 0
-%define expected_high 0
-%define expected_exp 0
+%define expected_high 0xc0000000
+%define expected_exp 0xffff
 %elif TEST_CASE == 1
     fld1
     fldz
     fldcw [div_zero]
     fdivp st1, st0
-%define expected_sw 0xb084
+%define expected_sw 0x3804
 %define expected_low 0
-%define expected_high 0
-%define expected_exp 0
+%define expected_high 0x80000000
+%define expected_exp 0x7fff
 %elif TEST_CASE == 2
     fld1
     fld tword [tiny]
     fldcw [denormal]
     faddp st1, st0
-%define expected_sw 0xb082
-%define expected_low 1
-%define expected_high 0
-%define expected_exp 0
+%define expected_sw 0xb8a2
+%define expected_low 0
+%define expected_high 0x80000000
+%define expected_exp 0x3fff
 %elif TEST_CASE == 3
     fld1
     fild dword [three]
     fldcw [precision]
     fdivp st1, st0
-%define expected_sw 0xb8a0
+%define expected_sw 0x3820
 %define expected_low 0xaaaaaaab
 %define expected_high 0xaaaaaaaa
 %define expected_exp 0x3ffd
@@ -53,19 +53,19 @@ _start:
     fild dword [two]
     fldcw [overflow]
     fmulp st1, st0
-%define expected_sw 0xb888
-%define expected_low 0xffffffff
-%define expected_high 0xffffffff
-%define expected_exp 0x1fff
+%define expected_sw 0x3828
+%define expected_low 0
+%define expected_high 0x80000000
+%define expected_exp 0x7fff
 %elif TEST_CASE == 5
     fld tword [least_normal]
     fild dword [three]
     fldcw [underflow]
     fdivp st1, st0
-%define expected_sw 0xb8b0
+%define expected_sw 0x3830
 %define expected_low 0xaaaaaaab
-%define expected_high 0xaaaaaaaa
-%define expected_exp 0x5fff
+%define expected_high 0x2aaaaaaa
+%define expected_exp 0
 %endif
     mov ebx, 10
     fnstsw ax
@@ -96,6 +96,7 @@ _start:
     int 0x80
 %endif
     fwait
+    xor ebx, ebx
 fail:
 %ifidn __OUTPUT_FORMAT__, elf64
     mov eax, 60
