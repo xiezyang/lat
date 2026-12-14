@@ -20,6 +20,7 @@
 #include "latx-smc.h"
 #include "jrra.h"
 #include "latx-native-asm.h"
+#include "hbr.h"
 
 extern void *helper_tb_lookup_ptr(CPUArchState *);
 static int ss_generate_match_fail_native_code(void* code_buf);
@@ -678,37 +679,121 @@ bool tr_opt_uimm12(IR1_INST *ir1)
 #endif
 }
 
-bool ir1_need_reserve_h128(IR1_INST *ir1)
+static bool legacy_sse_needs_ymmh_save(IR1_INST *ir1)
 {
-    if (ir1_get_opnd_num(ir1) == 0)
+    /* VEX XMM writes follow the AVX zero-upper rule. */
+    if (!ir1_get_opnd_num(ir1) || ir1->info->x86.opcode[0] == 0xc4 ||
+        ir1->info->x86.opcode[0] == 0xc5 ||
+        !ir1_opnd_is_xmm(ir1_get_opnd(ir1, 0))) {
         return false;
-    IR1_OPND *dest = ir1_get_opnd(ir1, 0);
-    if (ir1_opnd_is_xmm(dest) && ir1->info->x86.opcode[0] != 0xc4
-        && ir1->info->x86.opcode[0] != 0xc5) {
+    }
+
+    switch (ir1_opcode(ir1)) {
+    /* These packed moves preserve the high half at the write itself. */
+    case dt_X86_INS_MOVAPS:
+    case dt_X86_INS_MOVAPD:
+    case dt_X86_INS_MOVUPS:
+    case dt_X86_INS_MOVUPD:
+    case dt_X86_INS_MOVDQA:
+    case dt_X86_INS_MOVDQU:
+    case dt_X86_INS_MOVNTDQA:
+    case dt_X86_INS_LDDQU:
+        return false;
+    case dt_X86_INS_MOVSS:
+    case dt_X86_INS_MOVSD:
+        /* The register form writes only element 0 via xvinsve0. */
+        return !ir1_opnd_is_xmm(ir1_get_opnd(ir1, 1));
+
+    /* With LASX, these write only the affected XMM elements. */
+    case dt_X86_INS_MOVHPD:
+    case dt_X86_INS_MOVHPS:
+    case dt_X86_INS_MOVLPD:
+    case dt_X86_INS_MOVLPS:
+    case dt_X86_INS_MOVLHPS:
+    case dt_X86_INS_PINSRD:
+    case dt_X86_INS_PINSRQ:
+    case dt_X86_INS_CVTSI2SS:
+    case dt_X86_INS_CVTSI2SD:
+    case dt_X86_INS_CMPSS:
+    case dt_X86_INS_CMPSD:
+    case dt_X86_INS_CMPEQSS:
+    case dt_X86_INS_CMPLTSS:
+    case dt_X86_INS_CMPLESS:
+    case dt_X86_INS_CMPUNORDSS:
+    case dt_X86_INS_CMPNEQSS:
+    case dt_X86_INS_CMPNLTSS:
+    case dt_X86_INS_CMPNLESS:
+    case dt_X86_INS_CMPORDSS:
+    case dt_X86_INS_CMPEQSD:
+    case dt_X86_INS_CMPLTSD:
+    case dt_X86_INS_CMPLESD:
+    case dt_X86_INS_CMPUNORDSD:
+    case dt_X86_INS_CMPNEQSD:
+    case dt_X86_INS_CMPNLTSD:
+    case dt_X86_INS_CMPNLESD:
+    case dt_X86_INS_CMPORDSD:
+    case dt_X86_INS_ROUNDSS:
+    case dt_X86_INS_ROUNDSD:
+    case dt_X86_INS_SQRTPS:
+    case dt_X86_INS_SQRTPD:
+    case dt_X86_INS_CVTPS2PD:
+        return false;
+
+    /* Only SHBR's direct-write path can clobber the YMM high half. */
+    case dt_X86_INS_ADDSS:
+    case dt_X86_INS_SUBSS:
+    case dt_X86_INS_MULSS:
+    case dt_X86_INS_DIVSS:
+    case dt_X86_INS_MINSS:
+    case dt_X86_INS_MAXSS:
+    case dt_X86_INS_SQRTSS:
+    case dt_X86_INS_RSQRTSS:
+    case dt_X86_INS_RCPSS:
+    case dt_X86_INS_CVTSD2SS:
+        return shbr_uses_direct_xmm_write(ir1, false);
+    case dt_X86_INS_ADDSD:
+    case dt_X86_INS_SUBSD:
+    case dt_X86_INS_MULSD:
+    case dt_X86_INS_DIVSD:
+    case dt_X86_INS_MINSD:
+    case dt_X86_INS_MAXSD:
+    case dt_X86_INS_SQRTSD:
+    case dt_X86_INS_CVTSS2SD:
+        return shbr_uses_direct_xmm_write(ir1, true);
+
+    /* These instructions only read the explicit XMM operands. */
+    case dt_X86_INS_COMISS:
+    case dt_X86_INS_COMISD:
+    case dt_X86_INS_UCOMISS:
+    case dt_X86_INS_UCOMISD:
+    case dt_X86_INS_PTEST:
+    case dt_X86_INS_MASKMOVDQU:
+        return false;
+
+    /* Helpers already save/reload the full guest registers. In particular,
+     * PCMPxSTRM writes the implicit XMM0 in saved state. Do not keep a host
+     * vector temporary live across a helper call.
+     */
+    case dt_X86_INS_PCMPESTRI:
+    case dt_X86_INS_PCMPESTRM:
+    case dt_X86_INS_PCMPISTRI:
+    case dt_X86_INS_PCMPISTRM:
+    case dt_X86_INS_SHA1MSG1:
+    case dt_X86_INS_SHA1MSG2:
+    case dt_X86_INS_SHA1NEXTE:
+    case dt_X86_INS_SHA1RNDS4:
+    case dt_X86_INS_SHA256MSG1:
+    case dt_X86_INS_SHA256MSG2:
+    case dt_X86_INS_SHA256RNDS2:
+        return false;
+    case dt_X86_INS_AESDEC:
+    case dt_X86_INS_AESDECLAST:
+    case dt_X86_INS_AESIMC:
+    case dt_X86_INS_AESKEYGENASSIST:
+        return option_vpaes;
+    default:
         return true;
     }
-    return false;
-}
-
-IR2_OPND save_h128_of_ymm(IR1_INST *ir1)
-{
-    lsassert(ir1_opnd_is_xmm(ir1_get_opnd(ir1, 0)));
-
-    IR1_OPND *dest = ir1_get_opnd(ir1, 0);
-    IR2_OPND temp = ra_alloc_ftemp();
-
-    la_xvori_b(temp, ra_alloc_xmm(ir1_opnd_base_reg_num(dest)), 0);
-    return temp;
-}
-
-void restore_h128_of_ymm(IR1_INST *ir1, IR2_OPND temp)
-{
-    lsassert(ir1_opnd_is_xmm(ir1_get_opnd(ir1, 0)));
-    lsassert(temp._type != IR2_OPND_NONE);
-
-    IR2_OPND opnd2 = ra_alloc_xmm(ir1_opnd_base_reg_num(ir1_get_opnd(ir1, 0)));
-
-    la_xvpermi_q(opnd2, temp, 0x12);
 }
 
 static bool (*translate_functions[])(IR1_INST *) = {
@@ -1987,11 +2072,20 @@ bool ir1_translate(IR1_INST *ir1)
         }
     }
 
-    /*sse instructions need to reserve h128 bit of ymm\
-        if support avx instructions*/
-    IR2_OPND temp = ir2_opnd_new_none();
-    if (option_lative && option_enable_lasx && ir1_need_reserve_h128(ir1)) {
-        temp = save_h128_of_ymm(ir1);
+    IR2_OPND sse_dest = ir2_opnd_new_none();
+    IR2_OPND sse_saved = ir2_opnd_new_none();
+    if (option_sse_ymmh && option_enable_lasx &&
+        legacy_sse_needs_ymmh_save(ir1)) {
+        int index = ir1_opnd_base_reg_num(ir1_get_opnd(ir1, 0));
+
+        /* If AVX left a pending upper zero, the physical high half is
+         * already ignored until a YMM read, helper, or TB boundary.
+         */
+        if (!(lsenv->tr_data->ymmh_zero_pending & (UINT16_C(1) << index))) {
+            sse_dest = ra_alloc_xmm(index);
+            sse_saved = ra_alloc_ftemp();
+            la_xvori_b(sse_saved, sse_dest, 0);
+        }
     }
 
     // MOVSD means movsd(movs) or movsd(sse2) , diff opcode
@@ -2029,9 +2123,9 @@ bool ir1_translate(IR1_INST *ir1)
         }
     }
 
-    /*restore h128 bit of ymm after translating sse instructions*/
-    if (option_lative && option_enable_lasx && temp._type != IR2_OPND_NONE) {
-        restore_h128_of_ymm(ir1, temp);
+    if (option_enable_lasx && sse_saved._type != IR2_OPND_NONE) {
+        la_xvpermi_q(sse_dest, sse_saved, XVPERMI_Q_4_0(1, 2));
+        ra_free_temp(sse_saved);
     }
 
     /*

@@ -381,8 +381,19 @@ bool translate_movaps(IR1_INST *pir1)
     IR1_OPND *dest = ir1_get_opnd(pir1, 0);
     IR1_OPND *src = ir1_get_opnd(pir1, 1);
     if (ir1_opnd_is_xmm(dest) && ir1_opnd_is_mem(src)) {
-        load_freg128_from_ir1_mem(ra_alloc_xmm(ir1_opnd_base_reg_num(dest)),
-                                  src);
+        int index = ir1_opnd_base_reg_num(dest);
+        IR2_OPND dst = ra_alloc_xmm(index);
+
+        if (option_sse_ymmh && option_enable_lasx &&
+            !(lsenv->tr_data->ymmh_zero_pending & (UINT16_C(1) << index))) {
+            IR2_OPND value = ra_alloc_ftemp();
+
+            load_freg128_from_ir1_mem(value, src);
+            la_xvpermi_q(dst, value, XVPERMI_Q_4_0(3, 0));
+            ra_free_temp(value);
+        } else {
+            load_freg128_from_ir1_mem(dst, src);
+        }
     } else if (ir1_opnd_is_mem(dest) && ir1_opnd_is_xmm(src)) {
 #ifdef CONFIG_LATX_SMC_OPT
         if (tb_use_smc_opt(lsenv->tr_data->curr_tb) &&
@@ -430,8 +441,16 @@ bool translate_movaps(IR1_INST *pir1)
                                  dest);
 #endif
     } else if (ir1_opnd_is_xmm(dest) && ir1_opnd_is_xmm(src)) {
-        la_vori_b(ra_alloc_xmm(ir1_opnd_base_reg_num(dest)),
-                  ra_alloc_xmm(ir1_opnd_base_reg_num(src)), 0);
+        IR2_OPND dst = ra_alloc_xmm(ir1_opnd_base_reg_num(dest));
+        IR2_OPND value = ra_alloc_xmm(ir1_opnd_base_reg_num(src));
+
+        if (option_sse_ymmh && option_enable_lasx) {
+            if (dst._reg_num != value._reg_num) {
+                la_xvpermi_q(dst, value, XVPERMI_Q_4_0(3, 0));
+            }
+        } else {
+            la_vori_b(dst, value, 0);
+        }
     } else {
         lsassert(0);
     }
@@ -476,7 +495,11 @@ bool translate_movlhps(IR1_INST *pir1)
     lsassert(ir1_opnd_is_xmm(ir1_get_opnd(pir1, 1)));
     IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
     IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
-    la_vilvl_d(dest, src, dest);
+    if (option_enable_lasx && option_sse_ymmh) {
+        la_xvinsve0_d(dest, src, 1);
+    } else {
+        la_vilvl_d(dest, src, dest);
+    }
     return true;
 }
 
@@ -567,7 +590,13 @@ bool translate_movhpd(IR1_INST *pir1)
     IR1_OPND *src = ir1_get_opnd(pir1, 1);
     if (ir1_opnd_is_mem(src) && ir1_opnd_is_xmm(dest)) {
         IR2_OPND temp = load_ireg_from_ir1(src, ZERO_EXTENSION, false);
-        la_vinsgr2vr_d(ra_alloc_xmm(ir1_opnd_base_reg_num(dest)), temp, 1);
+        IR2_OPND dst = ra_alloc_xmm(ir1_opnd_base_reg_num(dest));
+
+        if (option_enable_lasx && option_sse_ymmh) {
+            la_xvinsgr2vr_d(dst, temp, 1);
+        } else {
+            la_vinsgr2vr_d(dst, temp, 1);
+        }
     } else if (ir1_opnd_is_mem(dest) && ir1_opnd_is_xmm(src)) {
         IR2_OPND temp = ra_alloc_itemp();
         la_vpickve2gr_d(temp,
@@ -591,7 +620,13 @@ bool translate_movlpd(IR1_INST *pir1)
     IR1_OPND *src = ir1_get_opnd(pir1, 1);
     if (ir1_opnd_is_mem(src) && ir1_opnd_is_xmm(dest)) {
         IR2_OPND temp = load_ireg_from_ir1(src, ZERO_EXTENSION, false);
-        la_vinsgr2vr_d(ra_alloc_xmm(ir1_opnd_base_reg_num(dest)), temp, 0);
+        IR2_OPND dst = ra_alloc_xmm(ir1_opnd_base_reg_num(dest));
+
+        if (option_enable_lasx && option_sse_ymmh) {
+            la_xvinsgr2vr_d(dst, temp, 0);
+        } else {
+            la_vinsgr2vr_d(dst, temp, 0);
+        }
         return true;
     } else if (ir1_opnd_is_mem(dest) && ir1_opnd_is_xmm(src)) {
         store_freg_to_ir1(ra_alloc_xmm(ir1_opnd_base_reg_num(src)), dest, false, false);

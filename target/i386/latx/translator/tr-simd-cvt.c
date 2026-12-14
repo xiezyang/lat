@@ -1071,7 +1071,11 @@ bool translate_cvtsi2sd(IR1_INST *pir1)
     } else {
         la_ffint_d_w(temp_src, temp_src);
     }
-    la_vextrins_d(dest, temp_src, VEXTRINS_IMM_4_0(0, 0));
+    if (option_enable_lasx && option_sse_ymmh) {
+        la_xvinsve0_d(dest, temp_src, 0);
+    } else {
+        la_vextrins_d(dest, temp_src, VEXTRINS_IMM_4_0(0, 0));
+    }
     return true;
 }
 
@@ -1102,7 +1106,11 @@ bool translate_cvtsi2ss(IR1_INST *pir1)
     } else {
         la_ffint_s_w(temp_src, temp_src);
     }
-    la_vextrins_w(dest, temp_src, VEXTRINS_IMM_4_0(0, 0));
+    if (option_enable_lasx && option_sse_ymmh) {
+        la_xvinsve0_w(dest, temp_src, 0);
+    } else {
+        la_vextrins_w(dest, temp_src, VEXTRINS_IMM_4_0(0, 0));
+    }
     set_fpu_rounding_mode(fcsr_opnd);
     return true;
 }
