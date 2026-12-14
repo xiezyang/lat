@@ -1038,10 +1038,11 @@ static void gen_float80_unmasked(IR1_INST *pir1, IR2_OPND dest,
  * provisional D must not survive a higher-priority NaN/invalid/divide-zero
  * result; preserve D that was already sticky before this instruction.
  */
-static void reconcile_float80_denormal(IR2_OPND result, bool compare)
+static void reconcile_float80_denormal(IR2_OPND result,
+                                       const IR2_OPND *compare_fcsr)
 {
     IR2_OPND value = ra_alloc_itemp();
-    IR2_OPND fcsr = ra_alloc_itemp();
+    IR2_OPND fcsr = compare_fcsr ? *compare_fcsr : ra_alloc_itemp();
     IR2_OPND restore = ra_alloc_label();
     IR2_OPND done = ra_alloc_label();
     IR2_OPND temp = ra_alloc_ftemp();
@@ -1050,7 +1051,7 @@ static void reconcile_float80_denormal(IR2_OPND result, bool compare)
     la_bstrpick_w(value, fcsr, FCSR_OFF_CAUSE_Z, FCSR_OFF_CAUSE_Z);
     la_bne(value, zero_ir2_opnd, restore);
     la_x86fmov_ld(temp, result);
-    if (compare) {
+    if (compare_fcsr) {
         la_movfr2gr_d(value, temp);
         la_addi_d(value, value, -7);
         la_bne(value, zero_ir2_opnd, done);
@@ -1064,14 +1065,19 @@ static void reconcile_float80_denormal(IR2_OPND result, bool compare)
         la_beq(value, zero_ir2_opnd, done);
     }
     la_label(restore);
-    la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
+    if (!compare_fcsr) {
+        /* The arithmetic check reused this temporary for the exponent. */
+        la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
+    }
     load_x87_status(value);
     la_bstrpick_w(value, value, X87_SR_OFF_DE, X87_SR_OFF_DE);
     la_bstrins_w(fcsr, value, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_D);
     la_movgr2fcsr(fcsr_ir2_opnd, fcsr);
     la_label(done);
     ra_free_temp(temp);
-    ra_free_temp(fcsr);
+    if (!compare_fcsr) {
+        ra_free_temp(fcsr);
+    }
     ra_free_temp(value);
 }
 
@@ -2078,7 +2084,9 @@ static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
     }
 
     la_label(compared);
-    reconcile_float80_denormal(dest, true);
+    ra_free_temp(cw);
+    IR2_OPND fcsr = ra_alloc_itemp();
+    reconcile_float80_denormal(dest, &fcsr);
     if (is_eflags) {
         la_x86mfflag(fpus_eflags, 0x3f);
     } else {
@@ -2118,13 +2126,13 @@ static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
     }
 
     /* Condition-code temporaries are dead before merging exception status. */
-    ra_free_temp(cw);
     ra_free_temp(temp2);
     ra_free_temp(temp1);
     ra_free_temp(temp0);
     ra_free_temp(fpus_eflags);
     IR2_OPND sw_opnd = ra_alloc_itemp();
-    la_update_sw_by_fcsr(sw_opnd);
+    la_update_sw_by_fcsr_value(sw_opnd, &fcsr);
+    ra_free_temp(fcsr);
     ra_free_temp(sw_opnd);
     if (option_hard_float80) {
         switch (opcode) {
