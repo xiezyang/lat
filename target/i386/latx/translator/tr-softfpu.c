@@ -479,15 +479,14 @@ static void la_update_sw_by_fcsr_value(IR2_OPND sw_opnd,
         la_label(update);
     }
 
+    /* FCSR[21:20] maps D/V directly to x87 bits 1..0. */
+    la_bstrpick_w(temp1, fcsr, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_V);
+    la_or(sw_opnd, sw_opnd, temp1);
+
     /* Reversed FCSR[19:16] maps Z/O/U/I to x87 bits 2..5. */
     la_bitrev_w(temp1, fcsr);
-    la_bstrpick_d(temp1, temp1, 15, 12);
-    la_slli_d(temp1, temp1, X87_SR_OFF_ZE);
-    la_or(sw_opnd, sw_opnd, temp1);
-    la_bstrpick_d(temp1, fcsr, FCSR_OFF_FLAGS_V, FCSR_OFF_FLAGS_V);
-    la_or(sw_opnd, sw_opnd, temp1);
-    la_bstrpick_d(temp1, fcsr, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_D);
-    la_slli_d(temp1, temp1, X87_SR_OFF_DE);
+    la_bstrpick_w(temp1, temp1, 31 - FCSR_OFF_FLAGS_I, 31 - FCSR_OFF_FLAGS_Z);
+    la_slli_w(temp1, temp1, X87_SR_OFF_ZE);
     la_or(sw_opnd, sw_opnd, temp1);
 
     /* An unmasked D is pending until a waiting x87 instruction reports it. */
@@ -729,13 +728,22 @@ static void gen_softfpu_helper3_ll(ADDR func, IR2_OPND arg1, IR2_OPND arg2)
 }
 
 
+static void sync_float80_pending_flags(void)
+{
+    if (option_hard_float80) {
+        IR2_OPND sw = ra_alloc_itemp();
+        la_update_sw_by_fcsr(sw);
+        ra_free_temp(sw);
+    }
+}
+
 static bool translate_wait_softfpu(IR1_INST *pir1)
 {
     if (option_hard_float80) {
         IR2_OPND sw = ra_alloc_itemp();
         IR2_OPND done = ra_alloc_label();
 
-        load_x87_status(sw);
+        la_update_sw_by_fcsr(sw);
         la_andi(sw, sw, 1 << X87_SR_OFF_ES);
         la_beq(sw, zero_ir2_opnd, done);
         ra_free_temp(sw);
@@ -1021,47 +1029,71 @@ static void gen_float80_unmasked(IR1_INST *pir1, IR2_OPND dest,
  * provisional D must not survive a higher-priority NaN/invalid/divide-zero
  * result; preserve D that was already sticky before this instruction.
  */
-static void reconcile_float80_denormal(IR2_OPND result,
-                                       const IR2_OPND *compare_fcsr)
+static void reconcile_float80_denormal(IR2_OPND result, IR2_OPND fcsr,
+                                       bool compare)
 {
     IR2_OPND value = ra_alloc_itemp();
-    IR2_OPND fcsr = compare_fcsr ? *compare_fcsr : ra_alloc_itemp();
     IR2_OPND restore = ra_alloc_label();
     IR2_OPND done = ra_alloc_label();
     IR2_OPND temp = ra_alloc_ftemp();
 
-    la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
     la_bstrpick_w(value, fcsr, FCSR_OFF_CAUSE_Z, FCSR_OFF_CAUSE_Z);
     la_bne(value, zero_ir2_opnd, restore);
     la_x86fmov_ld(temp, result);
-    if (compare_fcsr) {
+    if (compare) {
         la_movfr2gr_d(value, temp);
         la_addi_d(value, value, -7);
         la_bne(value, zero_ir2_opnd, done);
     } else {
         la_vpickve2gr_du(value, temp, 1);
         la_bstrpick_d(value, value, 14, 0);
-        li_d(fcsr, 0x7fff);
-        la_bne(value, fcsr, done);
+        IR2_OPND exponent = ra_alloc_itemp();
+        li_d(exponent, 0x7fff);
+        la_bne(value, exponent, done);
+        ra_free_temp(exponent);
         la_movfr2gr_d(value, temp);
         la_slli_d(value, value, 1);
         la_beq(value, zero_ir2_opnd, done);
     }
     la_label(restore);
-    if (!compare_fcsr) {
-        /* The arithmetic check reused this temporary for the exponent. */
-        la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
-    }
     load_x87_status(value);
     la_bstrpick_w(value, value, X87_SR_OFF_DE, X87_SR_OFF_DE);
     la_bstrins_w(fcsr, value, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_D);
     la_movgr2fcsr(fcsr_ir2_opnd, fcsr);
     la_label(done);
     ra_free_temp(temp);
-    if (!compare_fcsr) {
-        ra_free_temp(fcsr);
-    }
     ra_free_temp(value);
+}
+
+static void update_float80_arith_status(IR2_OPND result)
+{
+    IR2_OPND sw = ra_alloc_itemp();
+    IR2_OPND fcsr = ra_alloc_itemp();
+    IR2_OPND flags = ra_alloc_itemp();
+    IR2_OPND done = ra_alloc_label();
+    IR2_OPND update = ra_alloc_label();
+
+    la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
+    if (option_hard_float80) {
+        /* Keep sticky flags in FCSR until a status consumer. D alone
+         * needs the current Cause and result for priority correction. */
+        la_bstrpick_w(flags, fcsr, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_D);
+        la_beq(flags, zero_ir2_opnd, done);
+    } else {
+        load_x87_status(sw);
+        la_andi(flags, sw, 1 << X87_SR_OFF_DE);
+        la_bne(flags, zero_ir2_opnd, update);
+        la_bstrpick_w(sw, sw, X87_SR_OFF_PE, X87_SR_OFF_PE);
+        la_bstrpick_w(flags, fcsr, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_I);
+        la_bgeu(sw, flags, done);
+        la_label(update);
+    }
+    ra_free_temp(flags);
+    reconcile_float80_denormal(result, fcsr, false);
+    la_update_sw_by_fcsr_value(sw, &fcsr);
+    la_label(done);
+    ra_free_temp(fcsr);
+    ra_free_temp(sw);
 }
 
 static void gen_fp80_arith_op(IR1_OPCODE opcode, IR2_OPND result, IR2_OPND a,
@@ -1137,10 +1169,9 @@ static void gen_float80_arith(IR1_INST *pir1, IR2_OPND dst, IR2_OPND src_opnd,
     }
     la_label(native_path);
     gen_fp80_arith_op(ir1_opcode(pir1), dst, dst, src_opnd);
-    reconcile_float80_denormal(dst, false);
-    IR2_OPND sw_opnd = ra_alloc_itemp();
-    la_update_sw_by_fcsr(sw_opnd);
-    ra_free_temp(sw_opnd);
+    if (!option_hard_float80) {
+        update_float80_arith_status(dst);
+    }
     if (option_hard_float80 && pop) {
         la_fpu_pop();
     }
@@ -1160,7 +1191,44 @@ static void gen_float80_ST0_MEM(IR1_INST *pir1, IR2_OPND mem_opnd,
         get_float80_from_stn(st0_opnd, 0);
     }
 
-    if (opnd_size == 64) {
+    if (option_hard_float80 && !is_integer) {
+        IR2_OPND bits = ra_alloc_itemp();
+        IR2_OPND normal = ra_alloc_label();
+        IR2_OPND done = ra_alloc_label();
+        bool single = opnd_size == 32;
+
+        if (single) {
+            la_fld_s(src_opnd, mem_opnd, 0);
+        } else {
+            la_fld_d(src_opnd, mem_opnd, 0);
+        }
+        /* Only a subnormal memory operand can set provisional D during
+         * conversion. Preserve any older sticky D before converting it. */
+        la_movfr2gr_d(bits, src_opnd);
+        /* Strip the sign; both signed zeros bypass correction. */
+        la_slli_d(bits, bits, single ? 33 : 1);
+        la_beq(bits, zero_ir2_opnd, normal);
+        la_srli_d(bits, bits, single ? 56 : 53);
+        la_bne(bits, zero_ir2_opnd, normal);
+        ra_free_temp(bits);
+        sync_float80_pending_flags();
+        if (single) {
+            la_x86fcvt_ld_s(src_opnd, src_opnd);
+        } else {
+            la_x86fcvt_ld_d(src_opnd, src_opnd);
+        }
+        gen_fp80_arith_op(ir1_opcode(pir1), st0_opnd, st0_opnd, src_opnd);
+        update_float80_arith_status(st0_opnd);
+        la_b(done);
+        la_label(normal);
+        if (single) {
+            la_x86fcvt_ld_s(src_opnd, src_opnd);
+        } else {
+            la_x86fcvt_ld_d(src_opnd, src_opnd);
+        }
+        gen_fp80_arith_op(ir1_opcode(pir1), st0_opnd, st0_opnd, src_opnd);
+        la_label(done);
+    } else if (opnd_size == 64) {
         la_fld_d(src_opnd, mem_opnd, 0);
         if (is_integer) {
             la_x86ffint_ld_l(src_opnd, src_opnd);
@@ -1189,7 +1257,9 @@ static void gen_float80_ST0_MEM(IR1_INST *pir1, IR2_OPND mem_opnd,
         lsassert(0);
     }
 
-    gen_float80_arith(pir1, st0_opnd, src_opnd, false);
+    if (!option_hard_float80 || is_integer) {
+        gen_float80_arith(pir1, st0_opnd, src_opnd, false);
+    }
     if (!option_stack) {
         save_float80_to_stn(st0_opnd, 0);
     }
@@ -2065,7 +2135,8 @@ static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
     la_label(compared);
     ra_free_temp(cw);
     IR2_OPND fcsr = ra_alloc_itemp();
-    reconcile_float80_denormal(dest, &fcsr);
+    la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
+    reconcile_float80_denormal(dest, fcsr, true);
     if (is_eflags) {
         la_x86mfflag(fpus_eflags, 0x3f);
     } else {
@@ -3966,6 +4037,7 @@ static bool translate_fninit_softfpu(IR1_INST *pir1)
 
 static bool translate_fnstenv_softfpu(IR1_INST *pir1)
 {
+    sync_float80_pending_flags();
     IR1_OPND *opnd0 = ir1_get_opnd(pir1, 0);
     IR2_OPND mem_opnd = convert_mem_no_offset(opnd0);
 
@@ -4175,6 +4247,7 @@ static bool translate_fnstcw_softfpu(IR1_INST *pir1)
 
 static bool translate_fnstsw_softfpu(IR1_INST *pir1)
 {
+    sync_float80_pending_flags();
     if (latx_x87_inline()) {
         IR1_OPND *opnd0 = ir1_get_opnd(pir1, 0);
 
@@ -6140,6 +6213,7 @@ static bool translate_fxrstor_softfpu(IR1_INST *pir1)
 
 static bool translate_fxsave_softfpu(IR1_INST *pir1)
 {
+    sync_float80_pending_flags();
     IR1_OPND *opnd0 = ir1_get_opnd(pir1, 0);
     IR2_OPND mem_opnd = convert_mem_no_offset(opnd0);
 
@@ -6551,6 +6625,7 @@ static bool translate_xsetbv_softfpu(IR1_INST *pir1)
 
 static bool translate_xsave_softfpu(IR1_INST *pir1)
 {
+    sync_float80_pending_flags();
     IR2_OPND eax_opnd = ra_alloc_gpr(eax_index);
     IR2_OPND edx_opnd = ra_alloc_gpr(edx_index);
     IR2_OPND temp_rfbm = ra_alloc_itemp();
@@ -6572,6 +6647,7 @@ static bool translate_xsave_softfpu(IR1_INST *pir1)
 
 static bool translate_xsaveopt_softfpu(IR1_INST *pir1)
 {
+    sync_float80_pending_flags();
     IR2_OPND eax_opnd = ra_alloc_gpr(eax_index);
     IR2_OPND edx_opnd = ra_alloc_gpr(edx_index);
     IR2_OPND temp_rfbm = ra_alloc_itemp();
