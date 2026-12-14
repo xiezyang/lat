@@ -416,7 +416,7 @@ static void update_fcsr_pm(IR2_OPND pc_field)
     ra_free_temp(fcsr);
 }
 
-static void la_update_fp_status(IR2_OPND cw_opnd)
+static void la_update_fp_status(IR2_OPND cw_opnd, bool merge_fcsr_writes)
 {
     IR2_OPND itemp = ra_alloc_itemp();
     IR2_OPND tmp_fcsr = ra_alloc_itemp();
@@ -434,6 +434,10 @@ static void la_update_fp_status(IR2_OPND cw_opnd)
     la_movfcsr2gr(tmp_fcsr, fcsr_ir2_opnd);
     la_ori(itemp, cw_opnd, 0);
     update_fcsr_rm(itemp, tmp_fcsr);
+    if (merge_fcsr_writes && latx_x87_float80_mask()) {
+        la_bstrpick_d(itemp, cw_opnd, 9, 8);
+        la_bstrins_w(tmp_fcsr, itemp, 14, 13);
+    }
     la_movgr2fcsr(fcsr_ir2_opnd, tmp_fcsr);
     la_bstrpick_d(itemp, cw_opnd, 11, 10);
     la_st_b(itemp, env_ir2_opnd, round_mode_offset);
@@ -451,7 +455,7 @@ static void la_update_fp_status(IR2_OPND cw_opnd)
 
     /* Precision Control (9, 8)*/
     la_bstrpick_d(itemp, cw_opnd, 9, 8);
-    if (latx_x87_float80_mask()) {
+    if (!merge_fcsr_writes && latx_x87_float80_mask()) {
         update_fcsr_pm(itemp);
     }
     la_beq(itemp, zero_ir2_opnd, label_float32);
@@ -538,7 +542,7 @@ static void la_update_fp_status_from_env(void)
     IR2_OPND cw_opnd = ra_alloc_itemp();
 
     load_x87_control(cw_opnd);
-    la_update_fp_status(cw_opnd);
+    la_update_fp_status(cw_opnd, false);
     ra_free_temp(cw_opnd);
 }
 
@@ -3446,7 +3450,7 @@ static bool translate_fldcw_softfpu(IR1_INST *pir1)
 
     la_ld_hu(new_cw, mem_opnd, 0);
     la_st_h(new_cw, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
-    la_update_fp_status(new_cw);
+    la_update_fp_status(new_cw, option_hard_float80);
     ra_free_temp(new_cw);
     if (latx_softfpu_sse_sync_enabled()) {
         lsenv->tr_data->sse_rounding_prepared = false;
@@ -3481,7 +3485,7 @@ static bool translate_fldenv_softfpu(IR1_INST *pir1)
 
         /* restore fpuc */
         la_st_h(cw_opnd, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
-        la_update_fp_status(cw_opnd);
+        la_update_fp_status(cw_opnd, option_hard_float80);
 
         ra_free_temp(mem_opnd);
         IR2_OPND itemp = ra_alloc_itemp();
@@ -3927,7 +3931,7 @@ static bool translate_fninit_softfpu(IR1_INST *pir1)
         li_wu(temp, 0x37f0000ULL);
         la_st_w(temp, env_ir2_opnd, offset);
         la_srli_d(temp, temp, 16);
-        la_update_fp_status(temp);
+        la_update_fp_status(temp, false);
 
         if (latx_x87_float80_mask()) {
             la_movfcsr2gr(temp, fcsr_ir2_opnd);
