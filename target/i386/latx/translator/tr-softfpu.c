@@ -1604,7 +1604,6 @@ static void gen_hard_float80_fbstp(IR2_OPND address)
 
     la_label(invalid);
     la_movgr2fcsr(fcsr_ir2_opnd, old_fcsr);
-    ra_free_temp(fcsr);
     ra_free_temp(old_fcsr);
     gen_hard_float80_raise(1 << X87_SR_OFF_IE, done);
     li_d(tmp, UINT64_C(0xc000000000000000));
@@ -1614,7 +1613,8 @@ static void gen_hard_float80_fbstp(IR2_OPND address)
     la_b(pop);
 
     la_label(pack);
-    la_update_sw_by_fcsr(tmp);
+    la_update_sw_by_fcsr_value(tmp, &fcsr);
+    ra_free_temp(fcsr);
     la_slli_d(sign, sign, 7);
     la_st_b(sign, address, 9);
     ra_free_temp(sign);
