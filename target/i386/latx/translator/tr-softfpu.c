@@ -474,14 +474,17 @@ static void la_update_fp_status(IR2_OPND cw_opnd)
     ra_free_temp(itemp);
 }
 
-static void la_update_sw_by_fcsr(IR2_OPND sw_opnd)
+static void la_update_sw_by_fcsr_value(IR2_OPND sw_opnd,
+                                      const IR2_OPND *saved_fcsr)
 {
     lsassert(lsenv_offset_of_status_word(lsenv) <= 0x7ff);
     load_x87_status(sw_opnd);
 
-    IR2_OPND fcsr = ra_alloc_itemp();
+    IR2_OPND fcsr = saved_fcsr ? *saved_fcsr : ra_alloc_itemp();
     IR2_OPND temp1 = ra_alloc_itemp();
-    la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
+    if (!saved_fcsr) {
+        la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
+    }
 
     IR2_OPND done = ra_alloc_label();
     if (lsenv->tr_data->softfpu_stack_state_cached) {
@@ -519,8 +522,15 @@ static void la_update_sw_by_fcsr(IR2_OPND sw_opnd)
 
     store_x87_status(sw_opnd);
     la_label(done);
-    ra_free_temp(fcsr);
+    if (!saved_fcsr) {
+        ra_free_temp(fcsr);
+    }
     ra_free_temp(temp1);
+}
+
+static void la_update_sw_by_fcsr(IR2_OPND sw_opnd)
+{
+    la_update_sw_by_fcsr_value(sw_opnd, NULL);
 }
 
 static void la_update_fp_status_from_env(void)
@@ -2843,12 +2853,11 @@ static void gen_hard_float80_fist(IR1_INST *pir1, bool pop, bool truncate)
     li_d(value, (uint64_t)1 << (width - 1));
 
     la_label(merge_status);
-    ra_free_temp(fcsr);
     ra_free_temp(old_fcsr);
-    la_update_sw_by_fcsr(tmp);
-    IR2_OPND check = ra_alloc_itemp();
-    la_movfcsr2gr(check, fcsr_ir2_opnd);
-    la_bstrpick_w(check, check, FCSR_OFF_CAUSE_V, FCSR_OFF_CAUSE_V);
+    /* Both paths still hold the FCSR value after the last conversion/write. */
+    la_update_sw_by_fcsr_value(tmp, &fcsr);
+    IR2_OPND check = fcsr;
+    la_bstrpick_w(check, fcsr, FCSR_OFF_CAUSE_V, FCSR_OFF_CAUSE_V);
     la_beq(check, zero_ir2_opnd, store);
     load_x87_control(check);
     la_andi(check, check, 1 << X87_CR_OFF_IM);
