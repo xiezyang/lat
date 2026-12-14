@@ -41,7 +41,7 @@ for case_id in 0 1; do
     timeout 30 "$@" LATX_FPUTAG=1 "$emulator" "$workdir/save-restore"
 done
 
-# Only the denormal case still raises SIGFPE at WAIT, after printing P.
+# Basic arithmetic does not arm FWAIT, even with an exception unmasked.
 ulimit -c 0
 for case_id in 0 1 2 3 4 5; do
     nasm -f "$format" -DTEST_CASE="$case_id" "$exceptions_file" \
@@ -51,11 +51,7 @@ for case_id in 0 1 2 3 4 5; do
     rc=0
     timeout 30 "$@" LATX_FPUTAG=0 "$emulator" "$workdir/exceptions" \
         >"$workdir/exception.out" 2>"$workdir/exception.err" || rc=$?
-    expected_rc=0
-    if [ "$case_id" = 2 ]; then
-        expected_rc=136
-    fi
-    if [ "$rc" != "$expected_rc" ] || [ "$(cat "$workdir/exception.out")" != P ]; then
+    if [ "$rc" != 0 ] || [ "$(cat "$workdir/exception.out")" != P ]; then
         echo "FAILED: exception case $case_id, exit $rc" >&2
         cat "$workdir/exception.err" >&2
         exit 1
