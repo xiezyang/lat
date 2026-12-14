@@ -416,14 +416,12 @@ static void update_fcsr_pm(IR2_OPND pc_field)
     ra_free_temp(fcsr);
 }
 
-static void la_update_fp_status(IR2_OPND cw_opnd, bool merge_fcsr_writes)
+/* With deferred_fcsr, leave the new FCSR value for the caller to commit. */
+static void la_update_fp_status(IR2_OPND cw_opnd,
+                               const IR2_OPND *deferred_fcsr)
 {
     IR2_OPND itemp = ra_alloc_itemp();
-    IR2_OPND tmp_fcsr = ra_alloc_itemp();
-
-    IR2_OPND label_float32 = ra_alloc_label();
-    IR2_OPND label_float64 = ra_alloc_label();
-    IR2_OPND label_precision_done = ra_alloc_label();
+    IR2_OPND fcsr = deferred_fcsr ? *deferred_fcsr : ra_alloc_itemp();
 
     int fp_status_offset = lsenv_offset_of_fp_status(lsenv);
     int round_mode_offset = fp_status_offset +
@@ -431,50 +429,29 @@ static void la_update_fp_status(IR2_OPND cw_opnd, bool merge_fcsr_writes)
     int round_precision_offset = fp_status_offset +
                             offsetof(float_status, floatx80_rounding_precision);
 
-    la_movfcsr2gr(tmp_fcsr, fcsr_ir2_opnd);
-    la_ori(itemp, cw_opnd, 0);
-    update_fcsr_rm(itemp, tmp_fcsr);
-    if (merge_fcsr_writes && latx_x87_float80_mask()) {
-        la_bstrpick_d(itemp, cw_opnd, 9, 8);
-        la_bstrins_w(tmp_fcsr, itemp, 14, 13);
-    }
-    la_movgr2fcsr(fcsr_ir2_opnd, tmp_fcsr);
-    la_bstrpick_d(itemp, cw_opnd, 11, 10);
+    la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
+    la_bstrpick_w(itemp, cw_opnd, X87_CR_OFF_RC + 1, X87_CR_OFF_RC);
     la_st_b(itemp, env_ir2_opnd, round_mode_offset);
+    insert_fcsr_rm(itemp, fcsr);
 
-    /*
-     *turn x86 pc to env pc
-     *          x86      env
-     *
-     * 32       00       10
-     * reserved 01       00
-     * 64       10       01
-     * 80       11       00
-     *
-     */
-
-    /* Precision Control (9, 8)*/
-    la_bstrpick_d(itemp, cw_opnd, 9, 8);
-    if (!merge_fcsr_writes && latx_x87_float80_mask()) {
-        update_fcsr_pm(itemp);
+    la_bstrpick_w(itemp, cw_opnd, 9, 8);
+    if (latx_x87_float80_mask()) {
+        la_bstrins_w(fcsr, itemp, 14, 13);
     }
-    la_beq(itemp, zero_ir2_opnd, label_float32);
-    li_wu(tmp_fcsr, 2);
-    la_beq(itemp, tmp_fcsr, label_float64);
-    li_wu(itemp, floatx80_precision_x);
-    la_b(label_precision_done);
-
-    la_label(label_float32);
-    li_wu(itemp, floatx80_precision_s);
-    la_b(label_precision_done);
-
-    la_label(label_float64);
-    li_wu(itemp, floatx80_precision_d);
-
-    la_label(label_precision_done);
+    /* PC indexes four two-bit values; reserved PC=1 uses extended. */
+    IR2_OPND table = ra_alloc_itemp();
+    li_wu(table, floatx80_precision_s | (floatx80_precision_x << 2) |
+                 (floatx80_precision_d << 4) | (floatx80_precision_x << 6));
+    la_slli_w(itemp, itemp, 1);
+    la_srl_w(itemp, table, itemp);
+    la_andi(itemp, itemp, 3);
     la_st_b(itemp, env_ir2_opnd, round_precision_offset);
+    ra_free_temp(table);
 
-    ra_free_temp(tmp_fcsr);
+    if (!deferred_fcsr) {
+        la_movgr2fcsr(fcsr_ir2_opnd, fcsr);
+        ra_free_temp(fcsr);
+    }
     ra_free_temp(itemp);
 }
 
@@ -542,28 +519,38 @@ static void la_update_fp_status_from_env(void)
     IR2_OPND cw_opnd = ra_alloc_itemp();
 
     load_x87_control(cw_opnd);
-    la_update_fp_status(cw_opnd, false);
+    la_update_fp_status(cw_opnd, NULL);
     ra_free_temp(cw_opnd);
 }
 
-/* Extended arithmetic still explicitly restores its x87 control state. */
-void gen_softfpu_x87_fcsr_enter(void)
+static void gen_softfpu_x87_fcsr_control(bool extended)
 {
     IR2_OPND cw_opnd = ra_alloc_itemp();
     IR2_OPND fcsr_opnd = ra_alloc_itemp();
 
     load_x87_control(cw_opnd);
     la_movfcsr2gr(fcsr_opnd, fcsr_ir2_opnd);
-    update_fcsr_rm(cw_opnd, fcsr_opnd);
-    la_movgr2fcsr(fcsr_ir2_opnd, fcsr_opnd);
-    if (latx_x87_float80_mask()) {
-        load_x87_control(cw_opnd);
-        la_bstrpick_w(cw_opnd, cw_opnd, 9, 8);
-        update_fcsr_pm(cw_opnd);
+    if (!extended && latx_x87_float80_mask()) {
+        IR2_OPND pc = ra_alloc_itemp();
+        la_bstrpick_w(pc, cw_opnd, 9, 8);
+        la_bstrins_w(fcsr_opnd, pc, 14, 13);
+        ra_free_temp(pc);
     }
+    update_fcsr_rm(cw_opnd, fcsr_opnd);
+    if (extended) {
+        li_d(cw_opnd, 3);
+        la_bstrins_w(fcsr_opnd, cw_opnd, 14, 13);
+    }
+    la_movgr2fcsr(fcsr_ir2_opnd, fcsr_opnd);
 
     ra_free_temp(cw_opnd);
     ra_free_temp(fcsr_opnd);
+}
+
+/* Extended arithmetic explicitly restores its guest x87 control state. */
+void gen_softfpu_x87_fcsr_enter(void)
+{
+    gen_softfpu_x87_fcsr_control(false);
 }
 
 __attribute__((unused))
@@ -792,11 +779,7 @@ static void gen_fp80_nearest_extended(void)
 
 static void gen_fp80_guest_round_extended(void)
 {
-    gen_softfpu_x87_fcsr_enter();
-    IR2_OPND pc = ra_alloc_itemp();
-    li_d(pc, 3);
-    update_fcsr_pm(pc);
-    ra_free_temp(pc);
+    gen_softfpu_x87_fcsr_control(true);
 }
 
 /* Recover the rounding error of a normal RN product from its exact 128-bit
@@ -3458,7 +3441,7 @@ static bool translate_fldcw_softfpu(IR1_INST *pir1)
 
     la_ld_hu(new_cw, mem_opnd, 0);
     la_st_h(new_cw, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
-    la_update_fp_status(new_cw, option_hard_float80);
+    la_update_fp_status(new_cw, NULL);
     ra_free_temp(new_cw);
     if (latx_softfpu_sse_sync_enabled()) {
         lsenv->tr_data->sse_rounding_prepared = false;
@@ -3493,7 +3476,13 @@ static bool translate_fldenv_softfpu(IR1_INST *pir1)
 
         /* restore fpuc */
         la_st_h(cw_opnd, env_ir2_opnd, lsenv_offset_of_control_word(lsenv));
-        la_update_fp_status(cw_opnd, option_hard_float80);
+        bool restore_flags = latx_x87_float80_mask();
+        IR2_OPND fcsr;
+        if (restore_flags) {
+            fcsr = ra_alloc_itemp();
+        }
+        /* No floating operation runs between restoring CW and SW. */
+        la_update_fp_status(cw_opnd, restore_flags ? &fcsr : NULL);
 
         ra_free_temp(mem_opnd);
         IR2_OPND itemp = ra_alloc_itemp();
@@ -3535,8 +3524,10 @@ static bool translate_fldenv_softfpu(IR1_INST *pir1)
         la_label(label_exit);
         store_x87_status(sw_opnd);
         ra_free_temp(cw_opnd);
-        if (latx_x87_float80_mask()) {
-            update_fcsr_by_sw(sw_opnd);
+        if (restore_flags) {
+            insert_fcsr_flags(sw_opnd, fcsr);
+            la_movgr2fcsr(fcsr_ir2_opnd, fcsr);
+            ra_free_temp(fcsr);
         }
         ra_free_temp(sw_opnd);
 
@@ -3939,15 +3930,17 @@ static bool translate_fninit_softfpu(IR1_INST *pir1)
         li_wu(temp, 0x37f0000ULL);
         la_st_w(temp, env_ir2_opnd, offset);
         la_srli_d(temp, temp, 16);
-        la_update_fp_status(temp, false);
-
         if (latx_x87_float80_mask()) {
-            la_movfcsr2gr(temp, fcsr_ir2_opnd);
-            la_bstrins_w(temp, zero_ir2_opnd,
+            IR2_OPND fcsr = ra_alloc_itemp();
+            la_update_fp_status(temp, &fcsr);
+            la_bstrins_w(fcsr, zero_ir2_opnd,
                          FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_I);
-            la_bstrins_w(temp, zero_ir2_opnd,
+            la_bstrins_w(fcsr, zero_ir2_opnd,
                          FCSR_OFF_EN_D, FCSR_OFF_EN_I);
-            la_movgr2fcsr(fcsr_ir2_opnd, temp);
+            la_movgr2fcsr(fcsr_ir2_opnd, fcsr);
+            ra_free_temp(fcsr);
+        } else {
+            la_update_fp_status(temp, NULL);
         }
 
         /* clear top */
@@ -4452,9 +4445,7 @@ static void gen_hard_float80_fpatan(void)
     la_bne(tmp, zero_ir2_opnd, pi);
     /* A positive dominant X makes atan(Y/X) indistinguishable from the
      * quotient except at an exact rounding boundary. No square is taken. */
-    gen_softfpu_x87_fcsr_enter();
-    li_d(tmp, 3);
-    update_fcsr_pm(tmp);
+    gen_fp80_guest_round_extended();
     la_x86fdiv_ld(t, st1, st0);
     la_vpickve2gr_du(tmp, x, 1);
     li_d(exchanged, 0x7fff);

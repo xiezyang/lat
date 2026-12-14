@@ -122,7 +122,7 @@ void prepare_sse_rounding_mode(void)
     tr_data->sse_rounding_prepared = true;
 }
 
-static void update_fcsr_flag(IR2_OPND status_word, IR2_OPND fcsr)
+void insert_fcsr_flags(IR2_OPND status_word, IR2_OPND fcsr)
 {
     IR2_OPND temp = ra_alloc_itemp();
 
@@ -138,7 +138,6 @@ static void update_fcsr_flag(IR2_OPND status_word, IR2_OPND fcsr)
         la_bstrpick_w(temp, status_word, X87_SR_OFF_DE, X87_SR_OFF_DE);
         la_bstrins_w(fcsr, temp, FCSR_OFF_FLAGS_D, FCSR_OFF_FLAGS_D);
     }
-    la_movgr2fcsr(fcsr_ir2_opnd, fcsr);
 
     ra_free_temp(temp);
 }
@@ -205,14 +204,8 @@ static void update_fcsr_enable(IR2_OPND control_word, IR2_OPND fcsr)
 
 }
 
-void update_fcsr_rm(IR2_OPND control_word, IR2_OPND fcsr)
+void insert_fcsr_rm(IR2_OPND rm, IR2_OPND fcsr)
 {
-    /* reset rounding mode */
-    la_bstrins_w(fcsr, zero_ir2_opnd,
-                            FCSR_OFF_RM + 1, FCSR_OFF_RM);
-    /* load rounding mode in x86 control register */
-    la_bstrpick_w(control_word, control_word,
-                            X87_CR_OFF_RC + 1, X87_CR_OFF_RC);
     /*
      *turn x86 rm to LA rm
      *          x86      LA
@@ -224,16 +217,19 @@ void update_fcsr_rm(IR2_OPND control_word, IR2_OPND fcsr)
      *
      */
     IR2_OPND temp_cw = ra_alloc_itemp();
-    la_andi(temp_cw, control_word, 1);
-    IR2_OPND label = ra_alloc_label();
-    la_beq(temp_cw, zero_ir2_opnd, label);
-    la_xori(control_word, control_word, 2);
-    la_label(label);
-    /* set rounding mode in LA FCSR */
-    la_bstrins_w(fcsr, control_word,
-                            FCSR_OFF_RM + 1, FCSR_OFF_RM);
+    la_andi(temp_cw, rm, 1);
+    la_slli_w(temp_cw, temp_cw, 1);
+    la_xor(rm, rm, temp_cw);
+    la_bstrins_w(fcsr, rm, FCSR_OFF_RM + 1, FCSR_OFF_RM);
 
     ra_free_temp(temp_cw);
+}
+
+void update_fcsr_rm(IR2_OPND control_word, IR2_OPND fcsr)
+{
+    la_bstrpick_w(control_word, control_word,
+                  X87_CR_OFF_RC + 1, X87_CR_OFF_RC);
+    insert_fcsr_rm(control_word, fcsr);
 }
 
 /* Apply MXCSR.RC after an explicit guest control-state change. */
@@ -259,7 +255,8 @@ void update_fcsr_by_sw(IR2_OPND sw)
 {
     IR2_OPND old_fcsr = ra_alloc_itemp();
     la_movfcsr2gr(old_fcsr, fcsr_ir2_opnd);
-    update_fcsr_flag(sw, old_fcsr);
+    insert_fcsr_flags(sw, old_fcsr);
+    la_movgr2fcsr(fcsr_ir2_opnd, old_fcsr);
     ra_free_temp(old_fcsr);
 }
 

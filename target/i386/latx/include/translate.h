@@ -1587,6 +1587,7 @@ void tr_load_x64_8_registers_from_env(uint8 gpr_to_load, uint8 xmm_to_load);
 void tr_save_fcsr_to_env(void);
 void tr_load_fcsr_from_env(void);
 void update_fcsr_by_sw(IR2_OPND sw);
+void insert_fcsr_flags(IR2_OPND status_word, IR2_OPND fcsr);
 
 void tr_gen_call_to_helper(ADDR, enum aot_rel_kind);
 void convert_fpregs_64_to_x80(void);
@@ -1766,6 +1767,7 @@ void gen_softfpu_stack_state_cache_enter(void);
 void gen_softfpu_x87_fcsr_enter(void);
 void update_fcsr_rm_from_mxcsr(void);
 void update_fcsr_rm(IR2_OPND control_word, IR2_OPND fcsr);
+void insert_fcsr_rm(IR2_OPND rm, IR2_OPND fcsr);
 
 bool ir1_need_reserve_h128(IR1_INST *ir1);
 IR2_OPND save_h128_of_ymm(IR1_INST *ir1);
