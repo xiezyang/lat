@@ -6,8 +6,8 @@ default rel
 BITS 32
 %endif
 
-; Basic hard-float80 arithmetic commits the hardware result and pops without
-; merging new exception bits into the guest status word or arming FWAIT.
+; Check the exception flags, the popped TOP, and the hardware result.
+; Only the existing denormal status update leaves an exception for WAIT.
 section .text
 global _start
 _start:
@@ -17,6 +17,7 @@ _start:
     fldz
     fldcw [invalid]
     fdivp st1, st0
+%define expected_sw 0x3801
 %define expected_low 0
 %define expected_high 0xc0000000
 %define expected_exp 0xffff
@@ -25,6 +26,7 @@ _start:
     fldz
     fldcw [div_zero]
     fdivp st1, st0
+%define expected_sw 0x3804
 %define expected_low 0
 %define expected_high 0x80000000
 %define expected_exp 0x7fff
@@ -33,6 +35,7 @@ _start:
     fld tword [tiny]
     fldcw [denormal]
     faddp st1, st0
+%define expected_sw 0xb8a2
 %define expected_low 0
 %define expected_high 0x80000000
 %define expected_exp 0x3fff
@@ -41,6 +44,7 @@ _start:
     fild dword [three]
     fldcw [precision]
     fdivp st1, st0
+%define expected_sw 0x3820
 %define expected_low 0xaaaaaaab
 %define expected_high 0xaaaaaaaa
 %define expected_exp 0x3ffd
@@ -49,6 +53,7 @@ _start:
     fild dword [two]
     fldcw [overflow]
     fmulp st1, st0
+%define expected_sw 0x3828
 %define expected_low 0
 %define expected_high 0x80000000
 %define expected_exp 0x7fff
@@ -57,6 +62,7 @@ _start:
     fild dword [three]
     fldcw [underflow]
     fdivp st1, st0
+%define expected_sw 0x3830
 %define expected_low 0xaaaaaaab
 %define expected_high 0x2aaaaaaa
 %define expected_exp 0
@@ -64,7 +70,7 @@ _start:
     mov ebx, 10
     fnstsw ax
     and ax, 0xb8bf
-    cmp ax, 0x3800
+    cmp ax, expected_sw
     jne fail
     fxsave [state]
     mov ebx, 11

@@ -1137,16 +1137,12 @@ static void gen_float80_arith(IR1_INST *pir1, IR2_OPND dst, IR2_OPND src_opnd,
     }
     la_label(native_path);
     gen_fp80_arith_op(ir1_opcode(pir1), dst, dst, src_opnd);
-    if (option_hard_float80) {
-        /* Do not synthesize guest exception status for basic arithmetic. */
-        if (pop) {
-            la_fpu_pop();
-        }
-    } else {
-        reconcile_float80_denormal(dst, NULL);
-        IR2_OPND sw_opnd = ra_alloc_itemp();
-        la_update_sw_by_fcsr(sw_opnd);
-        ra_free_temp(sw_opnd);
+    reconcile_float80_denormal(dst, false);
+    IR2_OPND sw_opnd = ra_alloc_itemp();
+    la_update_sw_by_fcsr(sw_opnd);
+    ra_free_temp(sw_opnd);
+    if (option_hard_float80 && pop) {
+        la_fpu_pop();
     }
     la_label(done);
 }
