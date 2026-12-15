@@ -5,7 +5,7 @@ default rel
 %endif
 global _start
 
-%macro CHECK 3
+%macro CHECK 3-4 initial
     vmovdqu [actual], ymm%1
 %assign i 0
 %rep 4
@@ -19,7 +19,7 @@ global _start
 %if %3
     test eax, eax
 %else
-    cmp eax, [initial + 4*i]
+    cmp eax, [%4 + 4*i]
 %endif
     jne fail_high
 %assign i i+1
@@ -159,6 +159,74 @@ next_tb:
     addss xmm0, [squares_s]
     CHECK 0, add_single_zero, 0
 
+    mov ebx, 11
+    vmovdqu ymm0, [initial]
+    paddd xmm0, xmm0
+    CHECK 0, initial_doubled, 0
+    paddd xmm0, [other]
+    CHECK 0, sum_with_memory, 0
+    vmovdqu ymm0, [initial]
+    vmovdqa xmm0, xmm0
+    paddd xmm0, [other]
+    CHECK 0, sum, 1
+
+    mov ebx, 12
+    vmovdqu ymm0, [initial]
+    movaps xmm0, [squares_s]
+    addps xmm0, xmm0
+    CHECK 0, squares_doubled, 0
+    cvtpd2ps xmm0, [squares_d]
+    CHECK 0, narrowed, 0
+    vmovdqu ymm0, [initial]
+    vmovdqu ymm1, [other]
+    ; PALIGNR needs two shifts and combines both XMM operands.
+    palignr xmm0, xmm1, 8
+    CHECK 0, aligned, 0
+    CHECK 1, other, 0, other
+    vmovdqu ymm0, [initial]
+    ; PINSRW reads unmodified lanes implicitly from its destination.
+    mov eax, 9
+    pinsrw xmm0, eax, 6
+    CHECK 0, ins_w, 0
+    ; This mask writes no lanes, but a memory source must still be read.
+    blendps xmm0, [other], 0
+    CHECK 0, ins_w, 0
+
+    mov ebx, 13
+    vmovdqu ymm0, [initial]
+    unpckhpd xmm0, [other]
+    CHECK 0, unpack_high, 0
+    vmovdqu ymm0, [initial]
+    shufpd xmm0, [other], 1
+    CHECK 0, shuffle, 0
+    vmovdqu ymm0, [initial]
+    shufpd xmm0, [other], 2
+    CHECK 0, shuffle_high, 0
+    movaps xmm0, [roots_s]
+    roundps xmm0, xmm0, 4
+    CHECK 0, roots_s, 0
+    dpps xmm0, [roots_s], 0xff
+    CHECK 0, dot_product, 0
+
+    mov ebx, 14
+    vmovdqu ymm0, [initial]
+    vmovdqu ymm1, [other]
+    packssdw xmm0, xmm1
+    CHECK 0, packed_words, 0
+    CHECK 1, other, 0, other
+    vmovdqu ymm0, [initial]
+    packuswb xmm0, xmm0
+    CHECK 0, packed_bytes, 0
+    vmovdqu ymm0, [initial]
+    blendps xmm0, xmm1, 4
+    CHECK 0, blended, 0
+    vmovdqu ymm0, [initial]
+    blendps xmm0, xmm1, 0xff
+    CHECK 0, other, 0
+    vmovdqu ymm0, [initial]
+    blendpd xmm0, [other], 0xff
+    CHECK 0, other, 0
+
     xor ebx, ebx
     jmp fail
 fail_high:
@@ -199,6 +267,20 @@ add_double: dq 8.0
     dd 3, 4
 add_double_zero: dq 8.0, 0
 add_single_zero: dd 8.0, 0, 0, 0
+initial_doubled: dd 2, 4, 6, 8
+sum_with_memory: dd 7, 10, 13, 16
+sum: dd 6, 8, 10, 12
+squares_doubled: dd 8.0, 18.0, 32.0, 50.0
+narrowed: dd 4.0, 9.0, 0, 0
+aligned: dd 7, 8, 1, 2
+ins_w: dd 1, 2, 3, 9
+unpack_high: dd 3, 4, 7, 8
+shuffle: dd 3, 4, 5, 6
+shuffle_high: dd 1, 2, 7, 8
+dot_product: dd 54.0, 54.0, 54.0, 54.0
+packed_words: dw 1, 2, 3, 4, 5, 6, 7, 8
+packed_bytes: db 1, 0, 2, 0, 3, 0, 4, 0, 1, 0, 2, 0, 3, 0, 4, 0
+blended: dd 1, 2, 7, 4
 align 16
 zero: times 16 db 0
 aes_zero: times 16 db 0x63

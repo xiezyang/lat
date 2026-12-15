@@ -737,6 +737,13 @@ static bool legacy_sse_needs_ymmh_save(IR1_INST *ir1)
     case dt_X86_INS_SQRTPS:
     case dt_X86_INS_SQRTPD:
     case dt_X86_INS_CVTPS2PD:
+    case dt_X86_INS_CVTPI2PD:
+    case dt_X86_INS_CVTPI2PS:
+    case dt_X86_INS_DPPS:
+    case dt_X86_INS_DPPD:
+    case dt_X86_INS_ROUNDPS:
+    case dt_X86_INS_ROUNDPD:
+    case dt_X86_INS_PHMINPOSUW:
         return false;
 
     /* Only SHBR's direct-write path can clobber the YMM high half. */
@@ -794,6 +801,220 @@ static bool legacy_sse_needs_ymmh_save(IR1_INST *ir1)
     default:
         return true;
     }
+}
+
+/* Operand 0 is a write of all XMM bits, with no implicit read of itself.
+ * In particular, inserts, accumulators and two-input narrowing immediates
+ * are not eligible as the first write. Scalar FP writes are not listed.
+ */
+static bool sse_full_result_write(IR2_OPCODE op)
+{
+    switch (op) {
+    case LISA_VLD:
+    case LISA_VLDX:
+    case LISA_VLDREPL_D ... LISA_VLDREPL_B:
+    case LISA_VFCMP_COND_S ... LISA_VFCMP_COND_D:
+    case LISA_VBITSEL_V:
+    case LISA_VSHUF_B:
+    case LISA_VSEQ_B ... LISA_VSUB_D:
+    case LISA_VSADD_B ... LISA_VSSUB_DU:
+    case LISA_VHADDW_H_B ... LISA_VHADDW_Q_D:
+    case LISA_VHADDW_HU_BU ... LISA_VHADDW_QU_DU:
+    case LISA_VABSD_B ... LISA_VABSD_DU:
+    case LISA_VAVGR_B ... LISA_VAVGR_DU:
+    case LISA_VMAX_B ... LISA_VMIN_DU:
+    case LISA_VMUL_B ... LISA_VMUH_DU:
+    case LISA_VMULWEV_H_B ... LISA_VMULWH_Q_DU:
+    case LISA_VSLL_B ... LISA_VSRL_D:
+    case LISA_VSRA_B ... LISA_VSRA_D:
+    case LISA_VPACKEV_B ... LISA_VREPLVE_D:
+    case LISA_VAND_V ... LISA_VORN_V:
+    case LISA_VSIGNCOV_B ... LISA_VFTINTRNE_W_D:
+    case LISA_VSEQI_B ... LISA_VBSRL_V:
+    case LISA_VMSKLTZ_B ... LISA_VMSKLTZ_D:
+    case LISA_VFSQRT_S ... LISA_VFRINTRNE_D:
+    case LISA_VFCVTL_S_H ... LISA_VFTINTRNEH_L_S:
+    case LISA_VREPLGR2VR_B ... LISA_VREPLGR2VR_D:
+    case LISA_VREPLVEI_B ... LISA_VREPLVEI_D:
+    case LISA_VSLLWIL_H_B ... LISA_VEXTL_QU_DU:
+    case LISA_VSAT_B ... LISA_VSRAI_D:
+    /* VSHUF4I_D uses the old destination as a second source. */
+    case LISA_VSHUF4I_B ... LISA_VSHUF4I_W:
+    case LISA_VANDI_B ... LISA_VLDI:
+    case LISA_VEXT2XV_H_B ... LISA_VEXT2XV_DU_WU:
+    case LISA_XVLD:
+    case LISA_XVLDX:
+    case LISA_XVPICKVE_W:
+    case LISA_XVPICKVE_D:
+    case LISA_XVREPLVE0_B ... LISA_XVREPLVE0_D:
+    case LISA_XVSHUF_B:
+    case LISA_XVSHUF4I_B:
+    case LISA_XVAND_V ... LISA_XVNOR_V:
+    case LISA_XVANDI_B ... LISA_XVLDI:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool sse_is_host_dest(const IR2_OPND *opnd, IR2_OPND dest)
+{
+    return ir2_opnd_is_freg(opnd) && opnd->_reg_num == dest._reg_num;
+}
+
+/* A single element insert can write just that lane of the original YMM. */
+static bool sse_preserve_single_insert(IR2_INST *p, IR2_OPND temp)
+{
+    IR2_OPCODE op = ir2_opcode(p);
+    if (op != LISA_VEXTRINS_W && op != LISA_VEXTRINS_D) {
+        return false;
+    }
+
+    bool is_word = op == LISA_VEXTRINS_W;
+    int mask = is_word ? 3 : 1;
+    int imm = ir2_opnd_imm(&p->_opnd[2]);
+    int src_lane = imm & mask;
+    int dest_lane = (imm >> 4) & mask;
+    IR2_OPND dest = p->_opnd[0];
+
+    if (!src_lane) {
+        ir2_set_opcode(p, is_word ? LISA_XVINSVE0_W : LISA_XVINSVE0_D);
+        p->_opnd[2] = create_immh_opnd(dest_lane);
+    } else {
+        int id = ir2_get_id(p);
+
+        ir2_set_opcode(p, is_word ? LISA_VREPLVEI_W : LISA_VREPLVEI_D);
+        p->_opnd[0] = temp;
+        p->_opnd[2] = create_immh_opnd(src_lane);
+        IR2_INST *insert = is_word ?
+            generate_xvinsve0_w(dest, temp, dest_lane) :
+            generate_xvinsve0_d(dest, temp, dest_lane);
+
+        ir2_insert_after(insert, id);
+        lsenv->tr_data->real_ir2_inst_num++;
+    }
+    return true;
+}
+
+/*
+ * Keep the architectural destination untouched while computing the result.
+ * The first write keeps its original sources (including aliases of dest).
+ * After it, uses of dest refer to the result in the reserved temporary.
+ * Require a straight-line sequence from the first write to the last use
+ * of dest. Branches before or after this sequence do not use the temporary.
+ */
+static bool sse_redirect_result(IR2_INST *save, IR2_OPND dest, IR2_OPND temp)
+{
+    IR2_INST *first_write = NULL;
+    IR2_INST *last_use = NULL;
+    bool intermediate_use = false;
+    bool after_control_flow = false;
+
+    for (IR2_INST *p = ir2_next(save); p; p = ir2_next(p)) {
+        IR2_OPCODE op = ir2_opcode(p);
+
+        if (ir2_opcode_is_jirl(op) || op == LISA_BL ||
+            op == LISA_SYSCALL || op == LISA_BREAK) {
+            return false;
+        }
+        if (op == LISA_LABEL || ir2_opcode_is_branch(op)) {
+            if (op != LISA_LABEL &&
+                !ir2_opnd_is_label(&p->_opnd[p->op_count - 1])) {
+                return false;
+            }
+            after_control_flow |= first_write != NULL;
+            continue;
+        }
+        switch (op) {
+        case LISA_MOV64:
+        case LISA_MOV32_SX:
+        case LISA_MOV32_ZX:
+        case LISA_ADDI_ADDRX:
+        case LISA_LOAD_ADDRX:
+        case LISA_STORE_ADDRX:
+        case LISA_PCADDI_RELOCATE:
+            break;
+        default:
+            /* Opaque pseudo-instructions can hide register uses or exits. */
+            if (op <= LISA_PSEUDO_END) {
+                return false;
+            }
+        }
+
+        if (!first_write) {
+            if (p->op_count > 0 && sse_is_host_dest(&p->_opnd[0], dest)) {
+                first_write = last_use = p;
+            }
+            continue;
+        }
+        for (int i = 0; i < p->op_count; i++) {
+            if (!sse_is_host_dest(&p->_opnd[i], dest)) {
+                continue;
+            }
+            if (after_control_flow) {
+                return false;
+            }
+            intermediate_use |= last_use != first_write;
+            last_use = p;
+            break;
+        }
+    }
+
+    int save_id = ir2_get_id(save);
+    if (!first_write) {
+        /* E.g. an immediate blend with no selected lanes. Keep its load. */
+        ir2_remove(save_id);
+        lsenv->tr_data->real_ir2_inst_num--;
+        return true;
+    }
+    if (first_write == last_use &&
+        sse_preserve_single_insert(first_write, temp)) {
+        ir2_remove(save_id);
+        lsenv->tr_data->real_ir2_inst_num--;
+        return true;
+    }
+    IR2_OPCODE first_op = ir2_opcode(first_write);
+    if (!sse_full_result_write(first_op)) {
+        /* PACKSSDW/PACKUSWB: narrowing reads its old dest for the high
+         * 64 bits, but VEXTRINS overwrites those bits before any use.
+         */
+        if ((first_op != LISA_VSSRANI_H_W && first_op != LISA_VSSRANI_BU_H) ||
+            first_write == last_use || intermediate_use ||
+            ir2_opcode(last_use) != LISA_VEXTRINS_D ||
+            !sse_is_host_dest(&last_use->_opnd[0], dest) ||
+            ir2_opnd_imm(&last_use->_opnd[2]) != VEXTRINS_IMM_4_0(1, 0)) {
+            return false;
+        }
+    }
+    if (first_write == last_use &&
+        ((ir2_opcode(first_write) == LISA_VORI_B &&
+          ir2_opnd_imm(&first_write->_opnd[2]) == 0) ||
+         (ir2_opcode(first_write) == LISA_VAND_V &&
+          ir2_opnd_val(&first_write->_opnd[1]) ==
+          ir2_opnd_val(&first_write->_opnd[2])))) {
+        ir2_set_opcode(first_write, LISA_XVPERMI_Q);
+        first_write->_opnd[2] = create_immh_opnd(XVPERMI_Q_4_0(3, 0));
+        ir2_remove(save_id);
+        lsenv->tr_data->real_ir2_inst_num--;
+        return true;
+    }
+
+    first_write->_opnd[0] = temp;
+    for (IR2_INST *p = first_write; p != last_use; ) {
+        p = ir2_next(p);
+        for (int i = 0; i < p->op_count; i++) {
+            if (sse_is_host_dest(&p->_opnd[i], dest)) {
+                p->_opnd[i] = temp;
+            }
+        }
+    }
+    int last_id = ir2_get_id(last_use);
+    IR2_INST *merge = generate_xvpermi_q(dest, temp, XVPERMI_Q_4_0(3, 0));
+
+    ir2_insert_after(merge, last_id);
+    ir2_remove(save_id);
+    /* Replaced one real instruction with one real instruction. */
+    return true;
 }
 
 static bool (*translate_functions[])(IR1_INST *) = {
@@ -2074,6 +2295,7 @@ bool ir1_translate(IR1_INST *ir1)
 
     IR2_OPND sse_dest = ir2_opnd_new_none();
     IR2_OPND sse_saved = ir2_opnd_new_none();
+    int sse_save_id = -1;
     if (option_sse_ymmh && option_enable_lasx &&
         legacy_sse_needs_ymmh_save(ir1)) {
         int index = ir1_opnd_base_reg_num(ir1_get_opnd(ir1, 0));
@@ -2084,7 +2306,7 @@ bool ir1_translate(IR1_INST *ir1)
         if (!(lsenv->tr_data->ymmh_zero_pending & (UINT16_C(1) << index))) {
             sse_dest = ra_alloc_xmm(index);
             sse_saved = ra_alloc_ftemp();
-            la_xvori_b(sse_saved, sse_dest, 0);
+            sse_save_id = ir2_get_id(la_xvori_b(sse_saved, sse_dest, 0));
         }
     }
 
@@ -2123,8 +2345,13 @@ bool ir1_translate(IR1_INST *ir1)
         }
     }
 
-    if (option_enable_lasx && sse_saved._type != IR2_OPND_NONE) {
-        la_xvpermi_q(sse_dest, sse_saved, XVPERMI_Q_4_0(1, 2));
+    if (option_enable_lasx && sse_save_id >= 0) {
+        IR2_INST *save = lsenv->tr_data->ir2_inst_array + sse_save_id;
+
+        if (!translation_success ||
+            !sse_redirect_result(save, sse_dest, sse_saved)) {
+            la_xvpermi_q(sse_dest, sse_saved, XVPERMI_Q_4_0(1, 2));
+        }
         ra_free_temp(sse_saved);
     }
 

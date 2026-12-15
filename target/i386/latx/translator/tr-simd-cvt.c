@@ -765,7 +765,11 @@ bool translate_cvtpi2ps(IR1_INST *pir1)
 
     la_vreplve_d(temp, src, zero_ir2_opnd);
     la_vffint_s_w(temp, temp);
-    la_vextrins_d(dest, temp, VEXTRINS_IMM_4_0(0, 0));
+    if (option_enable_lasx && option_sse_ymmh) {
+        la_xvinsve0_d(dest, temp, 0);
+    } else {
+        la_vextrins_d(dest, temp, VEXTRINS_IMM_4_0(0, 0));
+    }
     set_fpu_rounding_mode(fcsr_opnd);
     return true;
 }

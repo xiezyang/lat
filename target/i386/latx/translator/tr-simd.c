@@ -1604,7 +1604,11 @@ bool translate_unpcklpd(IR1_INST *pir1)
     lsassert(ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0)));
     IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
     IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
-    la_vshuf4i_d(dest, src, 0x8);
+    if (option_enable_lasx && option_sse_ymmh) {
+        la_vilvl_d(dest, src, dest);
+    } else {
+        la_vshuf4i_d(dest, src, 0x8);
+    }
     return true;
 }
 
@@ -1613,7 +1617,11 @@ bool translate_unpckhpd(IR1_INST *pir1)
     lsassert(ir1_opnd_is_xmm(ir1_get_opnd(pir1, 0)));
     IR2_OPND dest = load_freg128_from_ir1(ir1_get_opnd(pir1, 0));
     IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
-    la_vshuf4i_d(dest, src, 0xd);
+    if (option_enable_lasx && option_sse_ymmh) {
+        la_vilvh_d(dest, src, dest);
+    } else {
+        la_vshuf4i_d(dest, src, 0xd);
+    }
     return true;
 }
 
@@ -1647,6 +1655,20 @@ bool translate_shufpd(IR1_INST *pir1)
     IR2_OPND src = load_freg128_from_ir1(ir1_get_opnd(pir1, 1));
     uint8_t imm8 = ir1_opnd_uimm(ir1_get_opnd(pir1, 2));
     imm8 &= 3;
+    if (option_enable_lasx && option_sse_ymmh) {
+        if (imm8 == 0) {
+            la_vilvl_d(dest, src, dest);
+            return true;
+        }
+        if (imm8 == 2) {
+            la_vextrins_d(dest, src, VEXTRINS_IMM_4_0(1, 1));
+            return true;
+        }
+        if (imm8 == 3) {
+            la_vilvh_d(dest, src, dest);
+            return true;
+        }
+    }
     uint8_t shfd_imm8 = 0;
     if (imm8 == 0){
         shfd_imm8 = 0x8;
@@ -2506,6 +2528,10 @@ bool translate_blendps(IR1_INST *pir1)
     IR2_OPND dest = load_freg128_from_ir1(opnd0);
     IR2_OPND src = load_freg128_from_ir1(opnd1);
     uint8_t imm = ir1_opnd_uimm(opnd2);
+    if (option_enable_lasx && option_sse_ymmh && (imm & 0xf) == 0xf) {
+        la_vori_b(dest, src, 0);
+        return true;
+    }
     if(imm & 0x1)
         la_vextrins_w(dest, src, VEXTRINS_IMM_4_0(0, 0));
     if(imm & 0x2)
@@ -2526,6 +2552,10 @@ bool translate_blendpd(IR1_INST *pir1)
     IR2_OPND dest = load_freg128_from_ir1(opnd0);
     IR2_OPND src = load_freg128_from_ir1(opnd1);
     uint8_t imm = ir1_opnd_uimm(opnd2);
+    if (option_enable_lasx && option_sse_ymmh && (imm & 0x3) == 0x3) {
+        la_vori_b(dest, src, 0);
+        return true;
+    }
     if(imm & 0x1)
         la_vextrins_d(dest, src, VEXTRINS_IMM_4_0(0, 0));
     if(imm & 0x2)
