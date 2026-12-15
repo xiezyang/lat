@@ -744,6 +744,19 @@ static bool translate_wait_softfpu(IR1_INST *pir1)
         IR2_OPND done = ra_alloc_label();
 
         la_update_sw_by_fcsr(sw);
+        /* FWAIT must observe all six unmasked exceptions, including ZE. */
+        IR2_OPND control = ra_alloc_itemp();
+        load_x87_control(control);
+        la_nor(control, control, zero_ir2_opnd);
+        la_and(control, control, sw);
+        la_andi(control, control, 0x3f);
+        IR2_OPND check = ra_alloc_label();
+        la_beq(control, zero_ir2_opnd, check);
+        li_d(control, (1 << X87_SR_OFF_ES) | (1 << X87_SR_OFF_B));
+        la_or(sw, sw, control);
+        store_x87_status(sw);
+        la_label(check);
+        ra_free_temp(control);
         la_andi(sw, sw, 1 << X87_SR_OFF_ES);
         la_beq(sw, zero_ir2_opnd, done);
         ra_free_temp(sw);
