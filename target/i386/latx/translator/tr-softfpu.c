@@ -513,6 +513,16 @@ static void la_update_sw_by_fcsr(IR2_OPND sw_opnd)
     la_update_sw_by_fcsr_value(sw_opnd, NULL);
 }
 
+static void sync_x87_memory_conversion_flags(void)
+{
+    /* Native float80 keeps sticky flags in FCSR until a status consumer. */
+    if (!option_hard_float80) {
+        IR2_OPND sw = ra_alloc_itemp();
+        la_update_sw_by_fcsr(sw);
+        ra_free_temp(sw);
+    }
+}
+
 static void la_update_fp_status_from_env(void)
 {
     IR2_OPND cw_opnd = ra_alloc_itemp();
@@ -982,9 +992,7 @@ static void gen_hard_float80_f2xm1(void)
     la_x86fmul_ld(x, x, p);
     gen_softfpu_x87_fcsr_enter();
     la_label(commit);
-    IR2_OPND sw = ra_alloc_itemp();
-    la_update_sw_by_fcsr(sw);
-    ra_free_temp(sw);
+
     la_x86fmov_ld(st, x);
     la_label(done);
     ra_free_temp(original);
@@ -1211,18 +1219,18 @@ static void gen_float80_ST0_MEM(IR1_INST *pir1, IR2_OPND mem_opnd,
         bool single = opnd_size == 32;
 
         if (single) {
-            la_fld_s(src_opnd, mem_opnd, 0);
+            la_ld_wu(bits, mem_opnd, 0);
+            la_movgr2fr_w(src_opnd, bits);
         } else {
-            la_fld_d(src_opnd, mem_opnd, 0);
+            la_ld_d(bits, mem_opnd, 0);
+            la_movgr2fr_d(src_opnd, bits);
         }
-        /* Only a subnormal memory operand can set provisional D during
-         * conversion. Preserve any older sticky D before converting it. */
-        la_movfr2gr_d(bits, src_opnd);
-        /* Strip the sign; both signed zeros bypass correction. */
+        IR2_OPND exponent = ra_alloc_itemp();
+        la_bstrpick_d(exponent, bits, single ? 30 : 62, single ? 23 : 52);
+        la_bne(exponent, zero_ir2_opnd, normal);
+        ra_free_temp(exponent);
         la_slli_d(bits, bits, single ? 33 : 1);
         la_beq(bits, zero_ir2_opnd, normal);
-        la_srli_d(bits, bits, single ? 56 : 53);
-        la_bne(bits, zero_ir2_opnd, normal);
         ra_free_temp(bits);
         sync_float80_pending_flags();
         if (single) {
@@ -2019,6 +2027,20 @@ static bool translate_fcmovcc_softfpu(IR1_INST *pir1)
 #define C3_BIT (14)
 #define BIT_C_F(bitcf) (~(1 << bitcf))
 
+/* Preserve prior D only when conversion can set a provisional D. */
+static void guard_float80_compare(IR2_OPND src, IR2_OPND provisional, bool single)
+{
+    IR2_OPND normal = ra_alloc_label();
+    IR2_OPND bits = ra_alloc_itemp();
+    la_movfr2gr_d(bits, src);
+    la_slli_d(bits, bits, single ? 33 : 1);
+    la_srli_d(provisional, bits, single ? 56 : 53);
+    la_bne(provisional, zero_ir2_opnd, normal);
+    ra_free_temp(bits);
+    sync_float80_pending_flags();
+    la_label(normal);
+}
+
 static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
 {
     IR1_OPCODE opcode = ir1_opcode(pir1);
@@ -2085,6 +2107,8 @@ static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
         get_float80_from_stn(st0, 0);
      }
 
+    bool real_memory = !test_zero && stn == -1 && !integer;
+    IR2_OPND provisional = ra_alloc_itemp();
     if (test_zero) {
         ft0 = ra_alloc_ftemp();
         la_vxor_v(ft0, ft0, ft0);
@@ -2112,9 +2136,15 @@ static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
             la_x86ffint_ld_w(ft0, src_opnd);
         } else if (ir1_opnd_size(opnd0) == 32) {
             la_fld_s(src_opnd, mem, 0);
+            if (option_hard_float80) {
+                guard_float80_compare(src_opnd, provisional, true);
+            }
             la_x86fcvt_ld_s(ft0, src_opnd);
         } else {
             la_fld_d(src_opnd, mem, 0);
+            if (option_hard_float80) {
+                guard_float80_compare(src_opnd, provisional, false);
+            }
             la_x86fcvt_ld_d(ft0, src_opnd);
         }
         ra_free_temp(src_opnd);
@@ -2148,8 +2178,17 @@ static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
     la_label(compared);
     ra_free_temp(cw);
     IR2_OPND fcsr = ra_alloc_itemp();
-    la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
-    reconcile_float80_denormal(dest, fcsr, true);
+    /* Only a real memory conversion can introduce provisional D. */
+    if (!option_hard_float80 || real_memory) {
+        IR2_OPND skip = ra_alloc_label();
+        if (option_hard_float80) {
+            la_bne(provisional, zero_ir2_opnd, skip);
+        }
+        la_movfcsr2gr(fcsr, fcsr_ir2_opnd);
+        reconcile_float80_denormal(dest, fcsr, true);
+        la_label(skip);
+    }
+    ra_free_temp(provisional);
     if (is_eflags) {
         la_x86mfflag(fpus_eflags, 0x3f);
     } else {
@@ -2193,10 +2232,12 @@ static void la_fcom_ST0_FT0(IR1_INST *pir1, bool is_eflags, bool is_quiet)
     ra_free_temp(temp1);
     ra_free_temp(temp0);
     ra_free_temp(fpus_eflags);
-    IR2_OPND sw_opnd = ra_alloc_itemp();
-    la_update_sw_by_fcsr_value(sw_opnd, &fcsr);
+    if (!option_hard_float80) {
+        IR2_OPND sw_opnd = ra_alloc_itemp();
+        la_update_sw_by_fcsr_value(sw_opnd, &fcsr);
+        ra_free_temp(sw_opnd);
+    }
     ra_free_temp(fcsr);
-    ra_free_temp(sw_opnd);
     if (option_hard_float80) {
         switch (opcode) {
         case dt_X86_INS_FCOMPP:
@@ -3470,9 +3511,7 @@ static bool translate_fld_softfpu(IR1_INST *pir1)
 
         if ((opnd_size == 32 && (latx_x87_float80_mask() & 0x400)) ||
             (opnd_size == 64 && (latx_x87_float80_mask() & 0x800))) {
-            IR2_OPND sw_opnd = ra_alloc_itemp();
-            la_update_sw_by_fcsr(sw_opnd);
-            ra_free_temp(sw_opnd);
+            sync_x87_memory_conversion_flags();
         }
 
         if (!option_stack) {
@@ -4260,7 +4299,7 @@ static bool translate_fnstcw_softfpu(IR1_INST *pir1)
 
 static bool translate_fnstsw_softfpu(IR1_INST *pir1)
 {
-    sync_float80_pending_flags();
+
     if (latx_x87_inline()) {
         IR1_OPND *opnd0 = ir1_get_opnd(pir1, 0);
 
@@ -4270,8 +4309,11 @@ static bool translate_fnstsw_softfpu(IR1_INST *pir1)
 
         int status_offset = lsenv_offset_of_status_word(lsenv);
         lsassert(status_offset <= 0x7ff);
-        la_ld_h(sw_opnd, env_ir2_opnd, status_offset);
-
+        if (option_hard_float80) {
+            la_update_sw_by_fcsr(sw_opnd);
+        } else {
+            la_ld_h(sw_opnd, env_ir2_opnd, status_offset);
+        }
         if (option_stack) {
             la_x86mftop(top_opnd);
         } else {
@@ -4625,9 +4667,7 @@ static void gen_hard_float80_fpatan(void)
     la_label(special);
     la_x86fadd_ld(t, x, y);
     la_label(commit);
-    IR2_OPND sw = ra_alloc_itemp();
-    la_update_sw_by_fcsr(sw);
-    ra_free_temp(sw);
+
     la_x86fmov_ld(st1, t);
     la_fpu_pop();
     ra_free_temp(low);
@@ -4856,7 +4896,7 @@ static void gen_hard_float80_fprem(bool nearest)
     ra_free_temp(divisor);
     ra_free_temp(rem);
     store_x87_status(tmp);
-    la_update_sw_by_fcsr(tmp);
+
     ra_free_temp(tmp);
     ra_free_temp(b);
     ra_free_temp(a);
@@ -5160,7 +5200,7 @@ static void gen_hard_float80_trig(unsigned kind)
 
     la_label(commit);
     IR2_OPND sw = ra_alloc_itemp();
-    la_update_sw_by_fcsr(sw);
+    load_x87_status(sw);
     la_bstrins_w(sw, zero_ir2_opnd, 10, 10);
     store_x87_status(sw);
     if (kind == FP80_COS) {
@@ -5293,9 +5333,7 @@ static void gen_hard_float80_frndint(void)
     ra_free_temp(exp);
     /* Integer-to-extended conversion is exact. The preceding conversion's
      * inexact flag remains sticky in FCSR. */
-    IR2_OPND sw = ra_alloc_itemp();
-    la_update_sw_by_fcsr(sw);
-    ra_free_temp(sw);
+
     la_b(commit);
 
     la_label(zero);
@@ -5303,9 +5341,7 @@ static void gen_hard_float80_frndint(void)
     li_d(sig, 0x8000);
     la_and(high, high, sig);
     la_vinsgr2vr_d(value, high, 1);
-    sw = ra_alloc_itemp();
-    la_update_sw_by_fcsr(sw);
-    ra_free_temp(sw);
+
     la_label(commit);
     la_x86fmov_ld(st, value);
     la_label(done);
@@ -5533,9 +5569,7 @@ static void gen_hard_float80_fscale(void)
     ra_free_temp(exp);
     ra_free_temp(high);
     ra_free_temp(sig);
-    IR2_OPND sw = ra_alloc_itemp();
-    la_update_sw_by_fcsr(sw);
-    ra_free_temp(sw);
+
     la_label(commit);
     la_x86fmov_ld(st0, value);
     la_label(done);
@@ -5641,29 +5675,25 @@ static bool translate_fst_softfpu(IR1_INST *pir1)
 
             IR2_OPND st0_opnd;
             IR2_OPND src_opnd = ra_alloc_ftemp();
-            IR2_OPND high_opnd = ra_alloc_ftemp();
+            IR2_OPND high_opnd;
+            bool native = (opnd_size == 32 && (latx_x87_float80_mask() & 0x100)) ||
+                          (opnd_size == 64 && (latx_x87_float80_mask() & 0x200));
 
-            if (option_stack) {
+            /* Native stores read ST(0) directly, without splitting its exponent. */
+            if (option_stack && native) {
                 st0_opnd = ra_alloc_st(0);
             } else {
-                st0_opnd = ra_alloc_ftemp();
                 get_float80_from_stn(src_opnd, 0);
-                la_vextrins_h(high_opnd, src_opnd, 0x4);
-
+                st0_opnd = src_opnd;
             }
-
-            if (option_stack) {
-                get_float80_from_stn(src_opnd, 0);
+            if (!native) {
+                high_opnd = ra_alloc_ftemp();
                 la_vextrins_h(high_opnd, src_opnd, 0x4);
             }
 
             if (opnd_size == 80) {
                 IR2_OPND gpr_high_opnd = ra_alloc_itemp();
 
-                if (option_stack) {
-					la_x86fmov_ld(src_opnd, st0_opnd);
-                    la_vextrins_h(high_opnd, src_opnd, 0x4);
-                }
                 la_movfr2gr_d(gpr_high_opnd, high_opnd);
                 la_fst_d(src_opnd, mem_opnd, 0);
                 la_st_h(gpr_high_opnd, mem_opnd, 8);
@@ -5674,30 +5704,18 @@ static bool translate_fst_softfpu(IR1_INST *pir1)
             }
 
             if (opnd_size == 32) {
-                if (latx_x87_float80_mask() & 0x100) {
-                    if (option_stack) {
-                        la_x86fcvt_s_ld(src_opnd, st0_opnd);
-                    } else {
-                        la_x86fcvt_s_ld(src_opnd, src_opnd);
-                    }
-					IR2_OPND sw_opnd = ra_alloc_itemp();
-					la_update_sw_by_fcsr(sw_opnd);
-					ra_free_temp(sw_opnd);
+                if (native) {
+                    la_x86fcvt_s_ld(src_opnd, st0_opnd);
+                    sync_x87_memory_conversion_flags();
                 } else {
                     la_fcvt_d_ld(src_opnd, src_opnd, high_opnd);
                     la_fcvt_s_d(src_opnd, src_opnd);
                 }
                 la_fst_s(src_opnd, mem_opnd, 0);
             } else if (opnd_size == 64) {
-                if (latx_x87_float80_mask() & 0x200) {
-                    if (option_stack) {
-                        la_x86fcvt_d_ld(src_opnd, st0_opnd);
-                    } else {
-                        la_x86fcvt_d_ld(src_opnd, src_opnd);
-                    }
-    IR2_OPND sw_opnd = ra_alloc_itemp();
-    la_update_sw_by_fcsr(sw_opnd);
-    ra_free_temp(sw_opnd);
+                if (native) {
+                    la_x86fcvt_d_ld(src_opnd, st0_opnd);
+                    sync_x87_memory_conversion_flags();
                 } else {
                     la_fcvt_d_ld(src_opnd, src_opnd, high_opnd);
                 }
@@ -6574,9 +6592,7 @@ static void gen_hard_float80_fyl2x(bool plus_one)
     la_label(special);
     la_x86fadd_ld(z, x, y);
     la_label(commit);
-    IR2_OPND sw = ra_alloc_itemp();
-    la_update_sw_by_fcsr(sw);
-    ra_free_temp(sw);
+
     la_x86fmov_ld(st1, z);
     la_fpu_pop();
     ra_free_temp(low);
