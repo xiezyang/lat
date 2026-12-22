@@ -8794,6 +8794,10 @@ void restore_state_to_opc(CPUX86State *env, TranslationBlock *tb,
     env->regs[R_R15] = UC_GR(uc)[reg_gpr_map[r15_index]];
 #endif
     restore_extcontext(env, uc);
+    if (option_sse_ymmh && env->ymmh_in_env == LATX_YMMH_ZERO) {
+        ymmh_zero_pending = (1u << CPU_NB_REGS) - 1;
+        env->ymmh_in_env = 1;
+    }
     /* The saved host registers can still contain stale upper halves for
      * completed VEX.128 instructions whose clears were deferred. */
     if (option_enable_lasx) {

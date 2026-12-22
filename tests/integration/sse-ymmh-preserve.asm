@@ -565,6 +565,18 @@ _start:
     syscall
     test rax, rax
     jnz fail
+    ; Fault after a full deferred clear crossed a call. The handler skips
+    ; the load, so both the SSE result and the zero highs must survive.
+    vmovdqu ymm0, [initial]
+    vmovdqu ymm1, [other]
+    vzeroupper
+    call _start.clear_low
+    xor eax, eax
+zero_fault:
+    movdqu xmm0, [rax]
+zero_resume:
+    CHECK 0, zero_xmm, 1
+    CHECK 1, other, 1
     vmovdqu ymm0, [initial]
     vmovdqu ymm1, [other]
     paddd xmm0, xmm1
@@ -801,6 +813,13 @@ fail:
 
 %if __BITS__ = 64
 fault_handler:
+    lea rax, [zero_fault]
+    cmp [rdx+168], rax
+    jne .nonzero
+    lea rax, [zero_resume]
+    mov [rdx+168], rax
+    ret
+.nonzero:
     lea rax, [faulting_load]
     cmp [rdx+168], rax          ; ucontext_t.uc_mcontext.gregs[REG_RIP]
     jne fail

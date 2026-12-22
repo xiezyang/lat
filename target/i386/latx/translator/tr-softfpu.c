@@ -166,6 +166,10 @@ static void restore_gpr(void)
 static void save_xmm(void)
 {
     if (option_enable_lasx && option_sse_ymmh &&
+        lsenv->tr_data->ymmh_mode == YMMH_ENV) {
+        materialize_zero_ymmh();
+    }
+    if (option_enable_lasx && option_sse_ymmh &&
         lsenv->tr_data->ymmh_mode == YMMH_UNKNOWN) {
         tr_save_xmm_to_env(0xff);
 #ifdef TARGET_X86_64

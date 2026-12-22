@@ -1625,6 +1625,7 @@ void cancel_pending_ymmh_zero(IR2_OPND opnd);
 void flush_pending_ymmh_zero(IR2_OPND opnd);
 /* Emit pending clears without changing pending state (e.g. separate exits). */
 void emit_ymmh_zeros(void);
+void materialize_zero_ymmh(void);
 typedef struct BorrowedXmm {
     IR2_OPND saved;
     IR2_OPND reg;

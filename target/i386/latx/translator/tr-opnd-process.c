@@ -1674,6 +1674,24 @@ static void clear_env_ymmh(uint16_t pending)
     }
 }
 
+/* ENV may stand for all-zero upper halves until a wide instruction or
+ * a helper needs a concrete image. Commit the owner after the stores. */
+void materialize_zero_ymmh(void)
+{
+    IR2_OPND flag = ra_alloc_itemp();
+    IR2_OPND done = ra_alloc_label();
+    int offset = offsetof(CPUX86State, ymmh_in_env);
+
+    la_ld_bu(flag, env_ir2_opnd, offset);
+    la_addi_d(flag, flag, -LATX_YMMH_ZERO);
+    la_bne(flag, zero_ir2_opnd, done);
+    clear_env_ymmh((1u << CPU_NB_REGS) - 1);
+    la_addi_d(flag, zero_ir2_opnd, 1);
+    la_st_b(flag, env_ir2_opnd, offset);
+    la_label(done);
+    ra_free_temp(flag);
+}
+
 void flush_pending_ymmh_zero(IR2_OPND opnd)
 {
     int index;

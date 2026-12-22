@@ -739,6 +739,29 @@ static void switch_ymmh(bool split)
     t->ymmh_mode = mode;
 }
 
+/* ZERO shares the SSE entry path with ENV. No low-half operation can
+ * distinguish them. Publish the marker only at a control transfer, after
+ * the final write and before a potentially faulting call/return. */
+static void finish_ymmh_block(void)
+{
+    TRANSLATION_DATA *t = lsenv->tr_data;
+    if (option_sse_ymmh && t->ymmh_zero_pending == (1u << CPU_NB_REGS) - 1) {
+        IR2_OPND flag = ra_alloc_itemp();
+        la_addi_d(flag, zero_ir2_opnd, LATX_YMMH_ZERO);
+        la_st_b(flag, env_ir2_opnd, offsetof(CPUX86State, ymmh_in_env));
+        ra_free_temp(flag);
+        if (t->ymmh_mode == YMMH_HOST) {
+            /* A linked HOST successor must still run its restore guard. */
+            TranslationBlock *tb = t->curr_tb;
+            tb->ymmh_guard = 0;
+        }
+        t->ymmh_mode = YMMH_ENV;
+    } else {
+        emit_ymmh_zeros();
+    }
+    t->ymmh_zero_pending = 0;
+}
+
 /* Prefer CPU state unless another instruction needs full host registers. */
 enum { YMMH_EITHER = YMMH_ENV + 1 };
 
@@ -2148,8 +2171,7 @@ bool ir1_translate(IR1_INST *ir1, bool check_ymmh)
 
     /* Keep the clear in the TB body; TU/AOT may replace generated exits. */
     if (ir1_is_tb_ending(ir1) || instptn_ends_tb_early) {
-        emit_ymmh_zeros();
-        lsenv->tr_data->ymmh_zero_pending = 0;
+        finish_ymmh_block();
     }
 
     /* Legacy SSE can require ENV, but never a switch back to HOST. */
@@ -2166,6 +2188,15 @@ bool ir1_translate(IR1_INST *ir1, bool check_ymmh)
     }
     if (check_wide && !instptn_skips_instruction) {
         int opnd_num = ir1_get_opnd_num(ir1);
+        if (lsenv->tr_data->ymmh_mode == YMMH_ENV &&
+            !lsenv->tr_data->ymmh_synced) {
+            for (int i = 0; i < opnd_num; ++i) {
+                if (ir1_opnd_is_ymm(ir1_get_opnd(ir1, i))) {
+                    materialize_zero_ymmh();
+                    break;
+                }
+            }
+        }
         /* Materialize only YMM registers that this instruction reads. */
         for (int i = 1; i < opnd_num; ++i) {
             IR1_OPND *opnd = ir1_get_opnd(ir1, i);
@@ -2851,8 +2882,7 @@ int tr_ir2_generate(struct TranslationBlock *tb)
      * but the next TB starts with an empty pending mask. Materialize the
      * remaining upper zeros before leaving this TB's instruction body.
      */
-    emit_ymmh_zeros();
-    lsenv->tr_data->ymmh_zero_pending = 0;
+    finish_ymmh_block();
     if (cold_guard) {
         tb->ymmh_guard |= YMMH_COLD_ENTRY;
         IR2_OPND end = ra_alloc_label();
@@ -3532,12 +3562,24 @@ void generate_context_switch_bt_to_native(void *code_buf)
         la_st_b(t0_ir2_opnd, env_ir2_opnd, flag);
         la_jirl(zero_ir2_opnd, t1_ir2_opnd, 0);
         la_label(restore);
+        IR2_OPND load = ra_alloc_label();
+        IR2_OPND ready = ra_alloc_label();
+        la_ld_bu(t0_ir2_opnd, env_ir2_opnd, flag);
+        la_addi_d(t0_ir2_opnd, t0_ir2_opnd, -LATX_YMMH_ZERO);
+        la_bne(t0_ir2_opnd, zero_ir2_opnd, load);
+        la_vxor_v(tmp, tmp, tmp);
+        for (int i = 0; i < CPU_NB_REGS; ++i) {
+            la_xvpermi_q(ra_alloc_xmm(i), tmp, XVPERMI_Q_4_0(0, 2));
+        }
+        la_b(ready);
+        la_label(load);
         la_addi_d(t0_ir2_opnd, env_ir2_opnd, 0x7f0);
         for (int i = 0; i < CPU_NB_REGS; ++i) {
             IR2_OPND reg = ra_alloc_xmm(i);
             la_vld(tmp, t0_ir2_opnd, lsenv_offset_of_xmm(lsenv, i) + 16 - 0x7f0);
             la_xvpermi_q(reg, tmp, XVPERMI_Q_4_0(0, 2));
         }
+        la_label(ready);
         la_st_b(zero_ir2_opnd, env_ir2_opnd, flag);
         la_jirl(zero_ir2_opnd, t1_ir2_opnd, 0);
         ra_free_temp(tmp);
@@ -4271,6 +4313,7 @@ static void save_xmm_group(uint8 mask, int first)
     if (split) {
         la_b(done);
         la_label(low);
+        materialize_zero_ymmh();
     }
     if (!option_enable_lasx || split) {
         la_addi_d(base, env_ir2_opnd, 0x7f0);
