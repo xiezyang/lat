@@ -73,6 +73,25 @@ _start:
     pxor xmm1, xmm1
     call .clear_low
     CHECK 0, zero_xmm, 0, other
+    ; Reuse the same SSE callee after VZEROUPPER and after a wide write.
+    ; Both the modified and untouched registers must have zero high halves.
+    vmovdqu ymm7, [other]
+    vmovdqu ymm0, [initial]
+    vpand ymm0, ymm0, ymm0
+    vzeroupper
+    call .clear_low
+    vpand ymm7, ymm7, ymm7
+    CHECK 7, other, 1
+    CHECK 0, zero_xmm, 1
+    vmovdqu ymm0, [initial]
+    call .clear_low
+    CHECK 0, zero_xmm, 0, initial
+    vmovdqu ymm7, [initial]
+    call .standalone_clear
+    call .clear_low
+    vmovdqu ymm1, [other]
+    CHECK 1, other, 0, other
+    CHECK 7, initial, 1
     ; The same standalone clear can enter with either upper-half owner.
     vmovdqu ymm0, [initial]
     vpand ymm0, ymm0, ymm0
