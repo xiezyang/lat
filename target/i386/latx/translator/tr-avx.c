@@ -3630,10 +3630,11 @@ bool translate_vzeroupper(IR1_INST *pir1)
     /* A standalone clear can establish ownership without spilling old lanes. */
     if (option_sse_ymmh && lsenv->tr_data->ymmh_mode == YMMH_UNKNOWN) {
         IR2_OPND flag = ra_alloc_itemp();
-        la_addi_d(flag, zero_ir2_opnd, 1);
+        la_addi_d(flag, zero_ir2_opnd, LATX_YMMH_ZERO);
         la_st_b(flag, env_ir2_opnd, offsetof(CPUX86State, ymmh_in_env));
         ra_free_temp(flag);
         lsenv->tr_data->ymmh_mode = YMMH_ENV;
+        return true;
     }
 
     int reg_xmm = 8;
