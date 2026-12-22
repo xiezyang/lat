@@ -1379,8 +1379,10 @@ bool translate_vextractf128(IR1_INST * pir1) {
         ir1_opnd_is_mem(ir1_get_opnd(pir1, 0)));
     lsassert(ir1_opnd_is_ymm(ir1_get_opnd(pir1, 1)) &&
         ir1_opnd_is_imm(ir1_get_opnd(pir1, 2)));
-    IR2_OPND src = load_freg256_from_ir1(ir1_get_opnd(pir1, 1));
     uint8 imm = ir1_opnd_uimm(ir1_get_opnd(pir1, 2)) & 0x1;
+    IR1_OPND *input = ir1_get_opnd(pir1, 1);
+    IR2_OPND src = imm ? load_freg256_from_ir1(input) :
+                         ra_alloc_xmm(ir1_opnd_base_reg_num(input));
     if (imm && option_sse_ymmh && lsenv->tr_data->ymmh_mode == YMMH_ENV) {
         IR1_OPND *out = ir1_get_opnd(pir1, 0);
         int index = ir1_opnd_base_reg_num(ir1_get_opnd(pir1, 1));

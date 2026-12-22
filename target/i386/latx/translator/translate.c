@@ -110,6 +110,7 @@ void tr_init(void *tb)
     t->curr_ir1_inst = NULL;
     t->ymmh_zero_pending = 0;
     t->ymmh_synced = 0;
+    t->ymmh_env_ready = false;
     t->ymmh_mode = YMMH_UNKNOWN;
     if (tb) {
         ((TranslationBlock *)tb)->ymmh_guard = 0;
@@ -756,6 +757,8 @@ static void finish_ymmh_block(void)
             tb->ymmh_guard = 0;
         }
         t->ymmh_mode = YMMH_ENV;
+        t->ymmh_env_ready = false;
+        t->ymmh_synced = 0;
     } else {
         emit_ymmh_zeros();
     }
@@ -2188,11 +2191,17 @@ bool ir1_translate(IR1_INST *ir1, bool check_ymmh)
     }
     if (check_wide && !instptn_skips_instruction) {
         int opnd_num = ir1_get_opnd_num(ir1);
-        if (lsenv->tr_data->ymmh_mode == YMMH_ENV &&
-            !lsenv->tr_data->ymmh_synced) {
+        TRANSLATION_DATA *t = lsenv->tr_data;
+        bool low_extract = (ir1_opcode(ir1) == dt_X86_INS_VEXTRACTF128 ||
+                            ir1_opcode(ir1) == dt_X86_INS_VEXTRACTI128) &&
+                           !(ir1_opnd_uimm(ir1_get_opnd(ir1, 2)) & 1);
+        /* No instruction can publish ZERO again before the block exit.
+         * Do not tie this fact to the lifetime of a synchronized register. */
+        if (!low_extract && t->ymmh_mode == YMMH_ENV && !t->ymmh_env_ready) {
             for (int i = 0; i < opnd_num; ++i) {
                 if (ir1_opnd_is_ymm(ir1_get_opnd(ir1, i))) {
                     materialize_zero_ymmh();
+                    t->ymmh_env_ready = true;
                     break;
                 }
             }
@@ -2202,6 +2211,9 @@ bool ir1_translate(IR1_INST *ir1, bool check_ymmh)
             IR1_OPND *opnd = ir1_get_opnd(ir1, i);
 
             if (ir1_opnd_is_ymm(opnd)) {
+                if (low_extract) {
+                    continue;
+                }
                 /* A high insert reads only src1's low 128 bits. */
                 if (i == 1 &&
                     (ir1_opcode(ir1) == dt_X86_INS_VINSERTF128 ||

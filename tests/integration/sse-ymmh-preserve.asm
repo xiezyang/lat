@@ -214,6 +214,14 @@ _start:
     CHECK 3, zero_xmm, 1
     vmovdqu xmm4, [copy_result]
     CHECK 4, initial+16, 1
+    ; Extracting the low lane must neither consume nor lose a deferred clear.
+    vmovdqu ymm2, [other]
+    vmovdqu xmm2, [initial]
+    vextracti128 [copy_result], ymm2, 0
+    vextractf128 xmm2, ymm2, 0
+    vmovdqu xmm3, [copy_result]
+    CHECK 2, initial, 1
+    CHECK 3, initial, 1
     ; Only the low halves match. Verify both the saved and live copies.
     vmovdqu ymm2, [initial]
     vmovdqu xmm3, [initial]

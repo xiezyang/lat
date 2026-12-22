@@ -67,6 +67,8 @@ typedef struct TRANSLATION_DATA {
      */
     uint16_t ymmh_zero_pending;
     uint16_t ymmh_synced;
+    /* A wide access already resolved any implicit zero image in this TB. */
+    bool ymmh_env_ready;
     enum { YMMH_UNKNOWN, YMMH_HOST, YMMH_ENV } ymmh_mode;
     /* TODO : support static translation */
     uint8 curr_ir1_skipped_eflags; /* these eflag calculation can be skipped */
