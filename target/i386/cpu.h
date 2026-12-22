@@ -1437,7 +1437,8 @@ typedef struct CPUX86State {
     bool fpu_clobber;
     /* Nonzero owners allow legacy SSE to overwrite physical high halves. */
     uint8_t ymmh_in_env;
-#define LATX_YMMH_ZERO 2
+/* Signed byte tests distinguish lazy zeros from both concrete owners. */
+#define LATX_YMMH_ZERO 0x80
     uintptr_t ymmh_switch;
 #endif
     /* standard registers */

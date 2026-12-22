@@ -24,7 +24,7 @@ int segment_get_aot_file_name(const seg_info *seg, char *name,
     const char *base;
     const char *profile_suffix = "";
     /* These modes can emit different code for the same guest image. */
-    const char *ymmh_tag = option_sse_ymmh ? "sse-ymmh-z1-" : "";
+    const char *ymmh_tag = option_sse_ymmh ? "sse-ymmh-z2-" : "";
     int len;
 
     if (!seg || !seg->file_name || !name || !name_size) {

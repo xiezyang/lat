@@ -3576,9 +3576,8 @@ void generate_context_switch_bt_to_native(void *code_buf)
         la_label(restore);
         IR2_OPND load = ra_alloc_label();
         IR2_OPND ready = ra_alloc_label();
-        la_ld_bu(t0_ir2_opnd, env_ir2_opnd, flag);
-        la_addi_d(t0_ir2_opnd, t0_ir2_opnd, -LATX_YMMH_ZERO);
-        la_bne(t0_ir2_opnd, zero_ir2_opnd, load);
+        la_ld_b(t0_ir2_opnd, env_ir2_opnd, flag);
+        la_bge(t0_ir2_opnd, zero_ir2_opnd, load);
         la_vxor_v(tmp, tmp, tmp);
         for (int i = 0; i < CPU_NB_REGS; ++i) {
             la_xvpermi_q(ra_alloc_xmm(i), tmp, XVPERMI_Q_4_0(0, 2));

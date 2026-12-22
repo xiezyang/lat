@@ -1682,9 +1682,8 @@ void materialize_zero_ymmh(void)
     IR2_OPND done = ra_alloc_label();
     int offset = offsetof(CPUX86State, ymmh_in_env);
 
-    la_ld_bu(flag, env_ir2_opnd, offset);
-    la_addi_d(flag, flag, -LATX_YMMH_ZERO);
-    la_bne(flag, zero_ir2_opnd, done);
+    la_ld_b(flag, env_ir2_opnd, offset);
+    la_bge(flag, zero_ir2_opnd, done);
     clear_env_ymmh((1u << CPU_NB_REGS) - 1);
     la_addi_d(flag, zero_ir2_opnd, 1);
     la_st_b(flag, env_ir2_opnd, offset);
