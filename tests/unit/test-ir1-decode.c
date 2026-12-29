@@ -181,6 +181,41 @@ static void test_threads(void)
     }
 }
 
+static void test_vector_gpr_width(void)
+{
+    /* W=1 selects the qword forms only in 64-bit mode. */
+    static const struct {
+        uint8_t code[15];
+        uint8_t size;
+        uint8_t memory_operand;
+        unsigned id32;
+        unsigned id64;
+    } cases[] = {
+        { { 0xc4, 0xe3, 0xf9, 0x16, 0x00, 0x01 }, 6, 0,
+          dt_X86_INS_VPEXTRD, dt_X86_INS_VPEXTRQ },
+        { { 0xc4, 0xe3, 0xf9, 0x22, 0x00, 0x01 }, 6, 2,
+          dt_X86_INS_VPINSRD, dt_X86_INS_VPINSRQ },
+        { { 0x62, 0xf3, 0xfd, 0x08, 0x16, 0x00, 0x01 }, 7, 0,
+          dt_X86_INS_VPEXTRD, dt_X86_INS_VPEXTRQ },
+        { { 0x62, 0xf3, 0xfd, 0x08, 0x22, 0x00, 0x01 }, 7, 2,
+          dt_X86_INS_VPINSRD, dt_X86_INS_VPINSRQ },
+    };
+    for (size_t i = 0; i < G_N_ELEMENTS(cases); i++) {
+        for (int mode = 0; mode <= 1; mode++) {
+            struct la_dt_insn decoded = { 0 }, *full = NULL;
+            int count = gitcapstone_get(cases[i].code, cases[i].size, 0, 1,
+                                        &full, 0, &decoded, mode);
+            g_assert_cmpint(count, ==, 1);
+            g_assert_nonnull(full);
+            g_assert_cmpuint(full->id, ==, mode ? cases[i].id64 : cases[i].id32);
+            const dt_cs_x86_op *operand =
+                &full->x86.operands[cases[i].memory_operand];
+            g_assert_cmpuint(operand->type, ==, dt_X86_OP_MEM);
+            g_assert_cmpuint(operand->size, ==, mode ? 8 : 4);
+        }
+    }
+}
+
 int main(void)
 {
     gitcapstone_init(64);
@@ -232,6 +267,7 @@ int main(void)
     test_collision();
     test_modes();
     test_threads();
+    test_vector_gpr_width();
     g_assert_cmpuint(checked, >, 250000);
     printf("fast decoder checked=%u field mismatches=%u\n", checked, failures);
     return failures ? 1 : 0;
