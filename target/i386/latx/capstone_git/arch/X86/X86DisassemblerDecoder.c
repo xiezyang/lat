@@ -356,38 +356,26 @@ static bool isREX(struct InternalInstruction *insn, uint8_t prefix)
  */
 static void setPrefixPresent(struct InternalInstruction *insn, uint8_t prefix)
 {
-	uint8_t nextByte;
-
 	switch (prefix) {
 		case 0xf0:	// LOCK
 			insn->sawLockPrefix = true;
 			insn->hasLockPrefix = true;
 			insn->repeatPrefix = 0;
+			insn->mandatoryPrefix = insn->hasOpSize ? 0x66 : 0;
 			break;
 
 		case 0xf2:  // REPNE/REPNZ
 		case 0xf3:  // REP or REPE/REPZ
-			if (lookAtByte(insn, &nextByte))
-				break;
-			// TODO:
-			//  1. There could be several 0x66
-			//  2. if (nextByte == 0x66) and nextNextByte != 0x0f then
-			//      it's not mandatory prefix
-			//  3. if (nextByte >= 0x40 && nextByte <= 0x4f) it's REX and we need
-			//     0x0f exactly after it to be mandatory prefix
-			if (isREX(insn, nextByte) || nextByte == 0x0f || nextByte == 0x66)
-				// The last of 0xf2 /0xf3 is mandatory prefix
-				insn->mandatoryPrefix = prefix;
+			/* readOpcode discards mandatory prefixes on the one-byte map.
+			 * Segment and address overrides do not select the opcode. */
+			insn->mandatoryPrefix = prefix;
 
 			insn->repeatPrefix = prefix;
 			insn->hasLockPrefix = false;
 			break;
 
 		case 0x66:
-			if (lookAtByte(insn, &nextByte))
-				break;
-			// 0x66 can't overwrite existing mandatory prefix and should be ignored
-			if (!insn->mandatoryPrefix && (nextByte == 0x0f || isREX(insn, nextByte)))
+			if (!insn->mandatoryPrefix)
 				insn->mandatoryPrefix = prefix;
 			break;
 	}
