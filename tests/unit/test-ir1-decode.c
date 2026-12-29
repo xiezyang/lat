@@ -460,6 +460,22 @@ static void check_segment_prefix_order(void)
     }
 }
 
+static void check_return_immediate_size(void)
+{
+    /* The stack adjustment of both near and far RET is always imm16. */
+    const uint8_t opcodes[] = {0xc2, 0xca};
+    for (size_t i = 0; i < G_N_ELEMENTS(opcodes); i++) {
+        uint8_t code[] = {0x66, 0x48, opcodes[i], 8, 0, 0x90, 0x90};
+        struct la_dt_insn decoded = {0}, *full = NULL;
+        for (size_t length = 5; length <= sizeof(code); length += 2) {
+            g_assert_cmpint(gitcapstone_get(code, length, 0, 1, &full,
+                                            0, &decoded, 1), ==, 1);
+            g_assert_cmpuint(full->size, ==, 5);
+            g_assert_cmpint(full->x86.operands[0].imm, ==, 8);
+        }
+    }
+}
+
 int main(void)
 {
     gitcapstone_init(64);
@@ -511,6 +527,7 @@ int main(void)
     test_collision();
     test_modes();
     test_threads();
+    check_return_immediate_size();
     check_segment_prefix_order();
     check_ud1_length();
     check_pause_with_rex();
