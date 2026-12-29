@@ -921,6 +921,17 @@ static int getIDWithAttrMask(uint16_t *instructionID,
 				instructionClass,
 				insn->opcode,
 				insn->modRM);
+		/* The register form of each legacy fence ignores ModR/M.r/m.
+		 * Check the canonical entry in the same prefix context so that
+		 * other 0F AE instructions retain their own operand rules. */
+		if (!*instructionID && insn->opcodeType == TWOBYTE &&
+				insn->opcode == 0xae && insn->modRM >= 0xe8 &&
+				insn->vectorExtensionType == TYPE_NO_VEX_XOP) {
+			uint16_t fence = decode(TWOBYTE, instructionClass, 0xae,
+					insn->modRM & 0xf8);
+			if (fence == X86_LFENCE || fence == X86_MFENCE || fence == X86_SFENCE)
+				*instructionID = fence;
+		}
 	} else {
 		*instructionID = decode(insn->opcodeType,
 				instructionClass,
@@ -1224,6 +1235,36 @@ static int getID(struct InternalInstruction *insn)
 
 		if (insn->hasOpSize)
 			attrMask |= ATTR_OPSIZE;
+
+		/* Legacy 0F AE shares an opcode among state, fence and
+		 * prefix-selected instructions. F2/F3 selects the instruction
+		 * even when a redundant 66 appears elsewhere in the prefix run. */
+		if (insn->opcodeType == TWOBYTE && insn->opcode == 0xae &&
+				insn->vectorExtensionType == TYPE_NO_VEX_XOP &&
+				insn->mode != MODE_16BIT && insn->repeatPrefix) {
+			if (readModRM(insn))
+				return -1;
+			attrMask &= ~(ATTR_OPSIZE | ATTR_XD | ATTR_XS);
+			attrMask |= insn->repeatPrefix == 0xf2 ? ATTR_XD : ATTR_XS;
+			/* Only UMONITOR selects its register by address size.
+			 * Memory addressing uses insn->addressSize independently. */
+			if (insn->repeatPrefix == 0xf3 && (insn->modRM & 0xf8) == 0xf0)
+				attrMask &= ~ATTR_REXW;
+			else
+				attrMask &= ~ATTR_ADSIZE;
+		}
+
+		/* A register fence has no address operand. ADSIZE combined
+		 * with REX.W must not select a timed-pause table entry. */
+		if (insn->opcodeType == TWOBYTE && insn->opcode == 0xae &&
+				insn->vectorExtensionType == TYPE_NO_VEX_XOP &&
+				!insn->repeatPrefix && !insn->hasOpSize) {
+			if (readModRM(insn))
+				return -1;
+			attrMask &= ~ATTR_ADSIZE;
+			if (insn->modRM >= 0xe8)
+				attrMask &= ~ATTR_REXW;
+		}
 
 		/* In 16-bit, invert the attributes. */
 		if (insn->mode == MODE_16BIT) {
@@ -2161,6 +2202,41 @@ static int readOperands(struct InternalInstruction* insn)
 // This also check & fix the isPrefixNN when a prefix is irrelevant.
 static bool checkPrefix(struct InternalInstruction *insn)
 {
+	/* The legacy state-image, MXCSR and fence forms require NP.
+	 * REX.W does not make an otherwise forbidden prefix valid. */
+	if (insn->hasOpSize || insn->repeatPrefix) {
+		switch (insn->instructionID) {
+		case X86_PTWRITEm:
+		case X86_PTWRITEr:
+		case X86_PTWRITE64m:
+		case X86_PTWRITE64r:
+			if (insn->hasOpSize)
+				return true;
+			break;
+#ifndef CAPSTONE_X86_REDUCE
+		case X86_CLFLUSH:
+#endif
+		case X86_XSAVE:
+		case X86_XSAVE64:
+		case X86_XSAVEOPT:
+		case X86_XSAVEOPT64:
+		case X86_XRSTOR:
+		case X86_XRSTOR64:
+		case X86_LFENCE:
+		case X86_MFENCE:
+		case X86_SFENCE:
+		case X86_FXSAVE:
+		case X86_FXSAVE64:
+		case X86_FXRSTOR:
+		case X86_FXRSTOR64:
+		case X86_LDMXCSR:
+		case X86_STMXCSR:
+			return true;
+		default:
+			break;
+		}
+	}
+
 	// LOCK prefix
 	if (insn->sawLockPrefix) {
 		switch(insn->instructionID) {
