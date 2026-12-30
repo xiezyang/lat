@@ -604,6 +604,8 @@ static void check_rex_operand_size(void)
         { { 0xf3, 0x66, 0xf2, 0x3e, 0x0f, 0x10, 0x08 }, 7, dt_X86_INS_MOVSD, 1, 8 },
         { { 0xf3, 0x3e, 0x66, 0x0f, 0x45, 0x06 }, 6, dt_X86_INS_CMOVNE, 1, 2 },
         { { 0xf3, 0x3e, 0x66, 0x48, 0x0f, 0xbc, 0 }, 7, dt_X86_INS_TZCNT, 1, 8 },
+        { { 0xf3, 0x66, 0xf2, 0x3e, 0x0f, 0xbc, 0 }, 7, dt_X86_INS_BSF, 1, 2 },
+        { { 0xf3, 0x3e, 0x66, 0x0f, 0xbd, 0 }, 6, dt_X86_INS_LZCNT, 1, 2 },
     };
 
     for (size_t i = 0; i < G_N_ELEMENTS(cases); i++) {
@@ -697,19 +699,30 @@ static void check_ae_prefixes(void)
 static void check_separated_opcode_prefix(void)
 {
     static const struct {
-        uint8_t code[6], len;
+        uint8_t code[7], len;
         unsigned id;
     } cases[] = {
         {{0xf2, 0x67, 0x0f, 0x10, 0xc2}, 5, X86_INS_MOVSD},
         {{0xf2, 0x3e, 0x66, 0x0f, 0x10, 0xc2}, 6, X86_INS_MOVSD},
         {{0xf3, 0x3e, 0x66, 0x0f, 0x58, 0xc2}, 6, X86_INS_ADDSS},
         {{0x66, 0x67, 0x0f, 0x58, 0xc2}, 5, X86_INS_ADDPD},
+        {{0xf3, 0x3e, 0x66, 0x0f, 0x1c, 0x01}, 6, X86_INS_NOP},
+        {{0x0f, 0x38, 0xc8, 0xc1}, 4, X86_INS_SHA1NEXTE},
+        /* Invalid prefix combinations must not select other opcodes. */
+        {{0x66, 0xf2, 0x64, 0x0f, 0x38, 0xc8, 0xc1}, 7, X86_INS_INVALID},
+        {{0x66, 0xf2, 0x64, 0x0f, 0x38, 0xcb, 0xc1}, 7, X86_INS_INVALID},
+        {{0x66, 0xf2, 0x64, 0x0f, 0x38, 0xf9, 0x01}, 7, X86_INS_INVALID},
     };
     for (unsigned mode = 0; mode < 2; mode++) {
         for (size_t i = 0; i < G_N_ELEMENTS(cases); i++) {
             cs_insn *ins;
-            g_assert_cmpuint(cs_disasm(handle[mode], cases[i].code, cases[i].len,
-                                       0, 1, &ins), ==, 1);
+            size_t count = cs_disasm(handle[mode], cases[i].code, cases[i].len,
+                                     0, 1, &ins);
+            if (cases[i].id == X86_INS_INVALID) {
+                g_assert_cmpuint(count, ==, 0);
+                continue;
+            }
+            g_assert_cmpuint(count, ==, 1);
             g_assert_cmpuint(ins->id, ==, cases[i].id);
             cs_free(ins, 1);
         }

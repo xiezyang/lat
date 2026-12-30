@@ -356,26 +356,38 @@ static bool isREX(struct InternalInstruction *insn, uint8_t prefix)
  */
 static void setPrefixPresent(struct InternalInstruction *insn, uint8_t prefix)
 {
+	uint8_t nextByte;
+
 	switch (prefix) {
 		case 0xf0:	// LOCK
 			insn->sawLockPrefix = true;
 			insn->hasLockPrefix = true;
 			insn->repeatPrefix = 0;
-			insn->mandatoryPrefix = insn->hasOpSize ? 0x66 : 0;
 			break;
 
 		case 0xf2:  // REPNE/REPNZ
 		case 0xf3:  // REP or REPE/REPZ
-			/* readOpcode discards mandatory prefixes on the one-byte map.
-			 * Segment and address overrides do not select the opcode. */
-			insn->mandatoryPrefix = prefix;
+			if (lookAtByte(insn, &nextByte))
+				break;
+			// TODO:
+			//  1. There could be several 0x66
+			//  2. if (nextByte == 0x66) and nextNextByte != 0x0f then
+			//      it's not mandatory prefix
+			//  3. if (nextByte >= 0x40 && nextByte <= 0x4f) it's REX and we need
+			//     0x0f exactly after it to be mandatory prefix
+			if (isREX(insn, nextByte) || nextByte == 0x0f || nextByte == 0x66)
+				// The last of 0xf2 /0xf3 is mandatory prefix
+				insn->mandatoryPrefix = prefix;
 
 			insn->repeatPrefix = prefix;
 			insn->hasLockPrefix = false;
 			break;
 
 		case 0x66:
-			if (!insn->mandatoryPrefix)
+			if (lookAtByte(insn, &nextByte))
+				break;
+			// 0x66 can't overwrite existing mandatory prefix and should be ignored
+			if (!insn->mandatoryPrefix && (nextByte == 0x0f || isREX(insn, nextByte)))
 				insn->mandatoryPrefix = prefix;
 			break;
 	}
@@ -1101,14 +1113,28 @@ static int getID(struct InternalInstruction *insn)
 		attrMask &= ~ATTR_ADSIZE;
 	}
 
-	/* F3 selects TZCNT/LZCNT. F2 is ignored by BSF/BSR, including
-	 * when a REX.W or an operand-size override selects the data width. */
-	if (insn->opcodeType == TWOBYTE && (insn->opcode & 0xfe) == 0xbc &&
-			insn->vectorExtensionType == TYPE_NO_VEX_XOP &&
-			insn->repeatPrefix == 0xf2) {
-		attrMask &= ~ATTR_XD;
-		if (insn->hasOpSize && insn->mode != MODE_16BIT)
-			attrMask |= ATTR_OPSIZE;
+	/* A segment or address override can separate the opcode selector
+	 * from 0F. Resolve the last F2/F3 only for these legacy opcodes. */
+	if (insn->opcodeType == TWOBYTE &&
+			insn->vectorExtensionType == TYPE_NO_VEX_XOP && insn->repeatPrefix) {
+		switch (insn->opcode) {
+		case 0xbc: /* BSF / TZCNT */
+		case 0xbd: /* BSR / LZCNT */
+			if (insn->repeatPrefix == 0xf2) {
+				/* F2 cancels an earlier F3 but does not select a width. */
+				attrMask &= ~(ATTR_XS | ATTR_XD);
+				if (insn->hasOpSize && insn->mode != MODE_16BIT)
+					attrMask |= ATTR_OPSIZE;
+				break;
+			}
+			/* fall through */
+		case 0x10: /* MOVSS / MOVSD */
+		case 0x11:
+		case 0x58: /* ADDSS / ADDSD */
+			attrMask &= ~(ATTR_XS | ATTR_XD | ATTR_OPSIZE | ATTR_ADSIZE);
+			attrMask |= insn->repeatPrefix == 0xf3 ? ATTR_XS : ATTR_XD;
+			break;
+		}
 	}
 
 	/* E3 selects its count register by address size. REX.W and the
